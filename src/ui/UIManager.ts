@@ -5,6 +5,10 @@ import { PAINT_SWATCHES } from '@/data/paints.config';
 import { BUSINESS_UPGRADES } from '@/data/progression.config';
 import { calcOverallCondition } from '@/economy/ValuationService';
 import type { MarketFilter, MarketSort } from '@/marketplace/MarketplaceService';
+import {
+  resolveApkAvailability,
+  triggerApkDownload,
+} from '@/mobile/ApkDownloadService';
 import { triggerHaptic } from '@/mobile/HapticsBridge';
 import type {
   InteractionTarget,
@@ -24,6 +28,7 @@ import { TopHud } from '@/ui/components/TopHud';
 import { VirtualJoystick } from '@/ui/components/VirtualJoystick';
 import { renderIcon } from '@/ui/icons';
 import { openAuctionModal } from '@/ui/views/AuctionModal';
+import { openApkDownloadModal } from '@/ui/views/ApkDownloadModal';
 import { openDailySummaryModal } from '@/ui/views/DailySummaryModal';
 import { renderDashboardView } from '@/ui/views/DashboardView';
 import { renderFinanceView } from '@/ui/views/FinanceView';
@@ -422,7 +427,21 @@ export class UIManager {
         }
       },
       onOpenSettings: () => this.openSettings(),
+      onDownloadApk: () => this.handleApkDownloadRequest(),
     });
+  }
+
+  private async handleApkDownloadRequest(): Promise<void> {
+    const apk = await resolveApkAvailability();
+    if (apk.available && apk.url) {
+      triggerApkDownload(apk.url, apk.version);
+      this.session.bus.emit('toast:show', {
+        message: `Mengunduh Automotive-Empire-v${apk.version}.apk...`,
+        level: 'success',
+      });
+      return;
+    }
+    openApkDownloadModal(apk, this.sfx, this.modal);
   }
 
   private confirmOverwriteNewGame(): void {

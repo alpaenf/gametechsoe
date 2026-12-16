@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type { SoundEngine } from '@/audio/SoundEngine';
 import { STARTING_CAPITAL_IDR } from '@/core/GameStore';
 import type { VehicleCategory } from '@/core/Types';
@@ -10,6 +11,7 @@ export interface MainMenuCallbacks {
   onContinue: () => Promise<void> | void;
   onNewGame: () => void;
   onOpenSettings: () => void;
+  onDownloadApk: () => Promise<void> | void;
 }
 
 interface BranchPreviewSpec {
@@ -66,6 +68,7 @@ export function renderMainMenu(
   callbacks: MainMenuCallbacks,
 ): void {
   const meta = callbacks.savedMeta;
+  const isNativeAndroid = Capacitor.isNativePlatform();
   let activeCategory: VehicleCategory = 'car';
 
   root.className = 'landing-root';
@@ -73,19 +76,25 @@ export function renderMainMenu(
     <div class="lp-shell">
       <header class="lp-header">
         <div class="lp-container lp-nav-row">
-          <a class="lp-brand" href="#top">
-            <span class="lp-brand-mark">${renderIcon('showroom', 16)}</span>
-            <span>Automotive Empire</span>
+          <a class="lp-brand" href="#top" aria-label="Automotive Empire Beranda">
+            <img
+              class="lp-brand-logo"
+              src="/images/logo.png"
+              alt="Automotive Empire x Techsoe"
+              width="1024"
+              height="347"
+              fetchpriority="high"
+            />
           </a>
           <nav class="lp-nav-links" aria-label="Navigasi Landing Page">
             <a class="lp-nav-anchor" href="#distrik">Distrik 3D</a>
             <a class="lp-nav-anchor" href="#alur">Alur Bisnis</a>
           </nav>
           <div class="lp-nav-actions">
-            <button type="button" class="btn" id="menu-settings" aria-label="Pengaturan Game">
-              ${renderIcon('settings', 15)}<span>Pengaturan</span>
+            <button type="button" class="btn lp-icon-compact" id="menu-settings" aria-label="Pengaturan Game">
+              ${renderIcon('settings', 16)}<span class="lp-nav-btn-label">Pengaturan</span>
             </button>
-            <button type="button" class="btn btn-primary" id="menu-header-play">
+            <button type="button" class="btn btn-primary lp-header-cta" id="menu-header-play">
               ${renderIcon('play', 15)}<span>${meta ? 'Lanjutkan' : 'Mulai Main'}</span>
             </button>
           </div>
@@ -95,7 +104,7 @@ export function renderMainMenu(
       <main id="top">
         <section class="lp-hero">
           <div class="lp-container lp-hero-grid">
-            <div>
+            <div class="lp-hero-copy">
               <div class="lp-kicker">Simulator Dealership &amp; Restorasi 3D</div>
               <h1 class="lp-title">Bangun kerajaan showroom otomotif dari garasi kecil.</h1>
               <p class="lp-lead">
@@ -114,8 +123,15 @@ export function renderMainMenu(
                     : `<button type="button" class="btn btn-primary lp-cta-main" id="menu-play">
                         ${renderIcon('play', 16)}
                         <span>Mulai Bermain</span>
-                      </button>
-                      <a class="btn lp-cta-main" href="#distrik">Lihat Peta Distrik</a>`
+                      </button>`
+                }
+                ${
+                  isNativeAndroid
+                    ? ''
+                    : `<button type="button" class="btn lp-cta-main" id="menu-download-apk">
+                        ${renderIcon('download', 16)}
+                        <span>Download APK</span>
+                      </button>`
                 }
               </div>
               <p class="lp-save-note">
@@ -232,8 +248,15 @@ export function renderMainMenu(
           Automotive Empire · Game dikembangkan oleh <a class="lp-inline-link" href="https://www.techsoe.com" target="_blank" rel="noopener noreferrer">www.techsoe.com</a>
         </div>
         <div class="lp-footer-actions">
-          <button type="button" class="btn" id="menu-footer-settings">Pengaturan</button>
-          <button type="button" class="btn btn-primary" id="menu-footer-play">
+          ${
+            isNativeAndroid
+              ? ''
+              : `<button type="button" class="btn lp-footer-btn" id="menu-footer-apk">
+                  ${renderIcon('download', 15)}<span>Download APK</span>
+                </button>`
+          }
+          <button type="button" class="btn lp-footer-btn" id="menu-footer-settings">Pengaturan</button>
+          <button type="button" class="btn btn-primary lp-footer-btn lp-footer-cta" id="menu-footer-play">
             <span>${meta ? 'Lanjutkan Bisnis' : 'Mulai Main'}</span>
           </button>
         </div>
@@ -322,4 +345,12 @@ export function renderMainMenu(
     sfx.play('click');
     callbacks.onOpenSettings();
   });
+
+  const handleApkClick = () => {
+    sfx.play('click');
+    void callbacks.onDownloadApk();
+  };
+
+  root.querySelector('#menu-download-apk')?.addEventListener('click', handleApkClick);
+  root.querySelector('#menu-footer-apk')?.addEventListener('click', handleApkClick);
 }

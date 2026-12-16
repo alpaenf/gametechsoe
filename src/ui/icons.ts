@@ -26,7 +26,8 @@ export type IconName =
   | 'exit'
   | 'horn'
   | 'smartphone'
-  | 'mapPin';
+  | 'mapPin'
+  | 'download';
 
 const ICON_PATHS: Record<IconName, string> = {
   dashboard:
@@ -85,6 +86,8 @@ const ICON_PATHS: Record<IconName, string> = {
     '<rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="10" y1="5" x2="14" y2="5"/><line x1="11" y1="18.5" x2="13" y2="18.5"/>',
   mapPin:
     '<path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
+  download:
+    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
 };
 
 export function renderIcon(name: IconName, size = 16): string {
