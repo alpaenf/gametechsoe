@@ -1,0 +1,325 @@
+import type { SoundEngine } from '@/audio/SoundEngine';
+import { STARTING_CAPITAL_IDR } from '@/core/GameStore';
+import type { VehicleCategory } from '@/core/Types';
+import type { SaveSlotMetadata } from '@/storage/StoragePort';
+import { renderIcon } from '@/ui/icons';
+import { formatIDR } from '@/utils/format';
+
+export interface MainMenuCallbacks {
+  savedMeta: SaveSlotMetadata | null;
+  onContinue: () => Promise<void> | void;
+  onNewGame: () => void;
+  onOpenSettings: () => void;
+}
+
+interface BranchPreviewSpec {
+  id: VehicleCategory;
+  tabLabel: string;
+  heading: string;
+  desc: string;
+  unlockNote: string;
+  displayNote: string;
+}
+
+const BRANCH_SPECS: readonly BranchPreviewSpec[] = [
+  {
+    id: 'car',
+    tabLabel: 'Mobil',
+    heading: 'Showroom Utama (Mobil Harian & Sport)',
+    desc: 'Sedan, Hatchback, SUV, Pickup, hingga Sports Car. Dipajang di showroom utama dengan ekspansi hingga gedung kaca VIP 6 slot.',
+    unlockNote: 'Tersedia sejak Bisnis Lv.1',
+    displayNote: 'Showroom Utama (hingga 6 bay)',
+  },
+  {
+    id: 'moto',
+    tabLabel: 'Motor',
+    heading: 'Dealer Motor Khusus',
+    desc: 'Motor harian maupun sport dapat dibeli sejak hari pertama. Setelah mencapai Level 2, bangun gedung cabang khusus Motor di South Ave.',
+    unlockNote: 'Cabang terbuka di Bisnis Lv.2 (Rp 22 Jt)',
+    displayNote: '4 bay pameran khusus Motor + bonus penawaran',
+  },
+  {
+    id: 'truck',
+    tabLabel: 'Truk',
+    heading: 'Dealer Truk Niaga',
+    desc: 'Unit angkut ringan hingga truk kargo berat. Buka halaman khusus Truk Niaga pada Level 3 untuk menaikkan minat pembeli niaga.',
+    unlockNote: 'Cabang terbuka di Bisnis Lv.3 (Rp 45 Jt)',
+    displayNote: '3 bay kargo berat + bonus negosiasi',
+  },
+  {
+    id: 'bus',
+    tabLabel: 'Bus',
+    heading: 'Dealer Bus & Karoseri',
+    desc: 'Armada bus kota dan antar-kota bernilai tinggi. Pada Level 4, buka terminal pameran Bus khusus berkapasitas besar.',
+    unlockNote: 'Cabang terbuka di Bisnis Lv.4 (Rp 70 Jt)',
+    displayNote: '3 bay terminal bus + bonus penawaran',
+  },
+];
+
+/**
+ * Renders the web Landing Page as the entry point before entering the 3D simulator.
+ * Zero 3D WebGL work runs until the player starts or continues a business session.
+ */
+export function renderMainMenu(
+  root: HTMLElement,
+  sfx: SoundEngine,
+  callbacks: MainMenuCallbacks,
+): void {
+  const meta = callbacks.savedMeta;
+  let activeCategory: VehicleCategory = 'car';
+
+  root.className = 'landing-root';
+  root.innerHTML = `
+    <div class="lp-shell">
+      <header class="lp-header">
+        <div class="lp-container lp-nav-row">
+          <a class="lp-brand" href="#top">
+            <span class="lp-brand-mark">${renderIcon('showroom', 16)}</span>
+            <span>Automotive Empire</span>
+          </a>
+          <nav class="lp-nav-links" aria-label="Navigasi Landing Page">
+            <a class="lp-nav-anchor" href="#distrik">Distrik 3D</a>
+            <a class="lp-nav-anchor" href="#alur">Alur Bisnis</a>
+          </nav>
+          <div class="lp-nav-actions">
+            <button type="button" class="btn" id="menu-settings" aria-label="Pengaturan Game">
+              ${renderIcon('settings', 15)}<span>Pengaturan</span>
+            </button>
+            <button type="button" class="btn btn-primary" id="menu-header-play">
+              ${renderIcon('play', 15)}<span>${meta ? 'Lanjutkan' : 'Mulai Main'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="top">
+        <section class="lp-hero">
+          <div class="lp-container lp-hero-grid">
+            <div>
+              <div class="lp-kicker">Simulator Dealership &amp; Restorasi 3D</div>
+              <h1 class="lp-title">Bangun kerajaan showroom otomotif dari garasi kecil.</h1>
+              <p class="lp-lead">
+                Mulai dengan modal ${formatIDR(STARTING_CAPITAL_IDR)}. Berburu kendaraan bekas di pasar maupun perumahan, perbaiki bodi dan mesin di bengkel, negosiasikan harga langsung dengan pembeli, hingga membuka dealer khusus Motor, Truk, dan Bus.
+              </p>
+              <div class="lp-cta-row">
+                ${
+                  meta
+                    ? `<button type="button" class="btn btn-positive lp-cta-main" id="menu-continue">
+                        ${renderIcon('play', 16)}
+                        <span>Lanjutkan Bisnis · Hari ${meta.day} (${formatIDR(meta.balance)})</span>
+                      </button>
+                      <button type="button" class="btn lp-cta-main" id="menu-play">
+                        <span>Mulai Bisnis Baru</span>
+                      </button>`
+                    : `<button type="button" class="btn btn-primary lp-cta-main" id="menu-play">
+                        ${renderIcon('play', 16)}
+                        <span>Mulai Bermain</span>
+                      </button>
+                      <a class="btn lp-cta-main" href="#distrik">Lihat Peta Distrik</a>`
+                }
+              </div>
+              <p class="lp-save-note">
+                Game dikembangkan oleh <a class="lp-inline-link" href="https://www.techsoe.com" target="_blank" rel="noopener noreferrer">www.techsoe.com</a> · Berjalan langsung di browser &amp; Android (mode lanskap) dengan penyimpanan lokal otomatis.
+              </p>
+            </div>
+
+            <aside class="lp-spec-card" aria-label="Pratinjau Kategori Kendaraan">
+              <div class="lp-spec-head">
+                <div>
+                  <div class="lp-spec-title">Armada &amp; Dealer Cabang</div>
+                  <div class="lp-spec-sub">Pilih kategori untuk melihat penempatan pameran</div>
+                </div>
+              </div>
+              <div class="lp-tab-row" role="tablist" aria-label="Kategori Kendaraan">
+                ${BRANCH_SPECS.map(
+                  (spec) => `
+                  <button
+                    type="button"
+                    class="lp-tab-btn"
+                    role="tab"
+                    data-cat="${spec.id}"
+                    aria-selected="${spec.id === activeCategory ? 'true' : 'false'}"
+                  >${spec.tabLabel}</button>
+                `,
+                ).join('')}
+              </div>
+              <div class="lp-spec-body" id="lp-spec-panel"></div>
+              <div class="lp-spec-stats">
+                <div>
+                  <div class="lp-stat-label">Modal Awal</div>
+                  <div class="lp-stat-val">Rp 100 Jt</div>
+                </div>
+                <div>
+                  <div class="lp-stat-label">Zona Kota 3D</div>
+                  <div class="lp-stat-val">10 Distrik</div>
+                </div>
+                <div>
+                  <div class="lp-stat-label">Simpan Data</div>
+                  <div class="lp-stat-val">IndexedDB</div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="lp-section" id="distrik">
+          <div class="lp-container lp-split">
+            <div>
+              <h2 class="lp-section-title">Kota 3D dengan siklus siang-malam dan kokpit interaktif.</h2>
+              <p class="lp-section-copy">
+                Karakter pemilik bisa berjalan bebas antar gedung, membuka kap mesin dan pintu mobil untuk inspeksi, lalu mengendarai unit dengan tampilan orang ketiga maupun kamera interior berspeedometer aktif.
+              </p>
+              <p class="lp-section-copy">
+                Gunakan Smartphone di layar untuk membuka menu Bengkel, Bursa, Sparepart, Keuangan, atau berpindah cepat lewat GPS ke seluruh blok kota.
+              </p>
+            </div>
+            <ul class="lp-zone-list">
+              <li class="lp-zone-item">
+                <div class="lp-zone-name">Bengkel &amp; Toko Part</div>
+                <div class="lp-zone-role">Servis bodi, mesin, interior, cat kustom, dan ganti ban atau aki dari stok sparepart.</div>
+              </li>
+              <li class="lp-zone-item">
+                <div class="lp-zone-name">Showroom Utama</div>
+                <div class="lp-zone-role">Pasang nama showroom sendiri, terima pembeli NPC, dan upgrade hingga Showroom VIP.</div>
+              </li>
+              <li class="lp-zone-item">
+                <div class="lp-zone-name">Pasar, Perumahan &amp; Lelang</div>
+                <div class="lp-zone-role">Tawar mobil warga kompleks, negosiasi penjual pasar, atau ikut lelang aset sitaan.</div>
+              </li>
+              <li class="lp-zone-item">
+                <div class="lp-zone-name">Cabang Motor, Truk &amp; Bus</div>
+                <div class="lp-zone-role">Tiga lahan khusus di South Ave yang dapat dibangun pada Bisnis Lv.2, Lv.3, dan Lv.4.</div>
+              </li>
+              <li class="lp-zone-item">
+                <div class="lp-zone-name">SPBU &amp; Lintasan Uji Coba</div>
+                <div class="lp-zone-role">Cuci dan cek cepat unit sebelum dipajang, atau uji performa langsung di sirkuit selatan.</div>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="lp-section" id="alur">
+          <div class="lp-container">
+            <h2 class="lp-section-title">Alur Bisnis Dealership</h2>
+            <div class="lp-loop-grid">
+              <article class="lp-step">
+                <div class="lp-step-num">01</div>
+                <h3 class="lp-step-title">Inspeksi &amp; Beli Murah</h3>
+                <p class="lp-step-desc">Cek riwayat serta kondisi fisik di Pasar, Komplek Perumahan, atau Lelang Sitaan sebelum menawar.</p>
+              </article>
+              <article class="lp-step">
+                <div class="lp-step-num">02</div>
+                <h3 class="lp-step-title">Restorasi di Bengkel</h3>
+                <p class="lp-step-desc">Pulihkan bodi, mesin, kabin, ban, dan kilau cat agar nilai pasar kendaraan melonjak.</p>
+              </article>
+              <article class="lp-step">
+                <div class="lp-step-num">03</div>
+                <h3 class="lp-step-title">Pajang &amp; Negosiasi</h3>
+                <p class="lp-step-desc">Tetapkan harga jual dan hadapi pembeli dengan tingkat kesabaran serta karakter berbeda.</p>
+              </article>
+              <article class="lp-step">
+                <div class="lp-step-num">04</div>
+                <h3 class="lp-step-title">Rekrut Staf &amp; Cabang</h3>
+                <p class="lp-step-desc">Naikkan level reputasi untuk merekrut mekanik, sales, dan membuka cabang Motor, Truk, serta Bus.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="lp-container lp-footer">
+        <div class="lp-footer-meta">
+          Automotive Empire · Game dikembangkan oleh <a class="lp-inline-link" href="https://www.techsoe.com" target="_blank" rel="noopener noreferrer">www.techsoe.com</a>
+        </div>
+        <div class="lp-footer-actions">
+          <button type="button" class="btn" id="menu-footer-settings">Pengaturan</button>
+          <button type="button" class="btn btn-primary" id="menu-footer-play">
+            <span>${meta ? 'Lanjutkan Bisnis' : 'Mulai Main'}</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+  `;
+
+  const specPanel = root.querySelector<HTMLElement>('#lp-spec-panel');
+  const renderSpec = (cat: VehicleCategory) => {
+    const spec = BRANCH_SPECS.find((s) => s.id === cat) ?? BRANCH_SPECS[0]!;
+    if (!specPanel) return;
+    specPanel.innerHTML = `
+      <div class="lp-spec-cat-title">${spec.heading}</div>
+      <p class="lp-spec-cat-desc">${spec.desc}</p>
+      <div class="lp-spec-kv">
+        <div><span>Status:</span> ${spec.unlockNote}</div>
+        <div><span>Kapasitas:</span> ${spec.displayNote}</div>
+      </div>
+    `;
+  };
+  renderSpec(activeCategory);
+
+  const tabBtns = root.querySelectorAll<HTMLButtonElement>('.lp-tab-btn');
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat as VehicleCategory | undefined;
+      if (!cat) return;
+      sfx.play('click');
+      activeCategory = cat;
+      tabBtns.forEach((other) => {
+        other.setAttribute('aria-selected', other === btn ? 'true' : 'false');
+      });
+      renderSpec(cat);
+    });
+  });
+
+  const setLoadingState = (btn: HTMLButtonElement | null, loadingText: string) => {
+    if (!btn) return;
+    btn.disabled = true;
+    const span = btn.querySelector('span');
+    if (span) {
+      span.textContent = loadingText;
+    } else {
+      btn.textContent = loadingText;
+    }
+  };
+
+  const triggerContinue = (sourceBtn: HTMLButtonElement | null) => {
+    sfx.play('click');
+    setLoadingState(sourceBtn, 'Memuat Simulator 3D...');
+    void callbacks.onContinue();
+  };
+
+  const triggerPrimaryAction = (sourceBtn: HTMLButtonElement | null) => {
+    if (meta) {
+      triggerContinue(sourceBtn);
+    } else {
+      sfx.play('click');
+      callbacks.onNewGame();
+    }
+  };
+
+  root.querySelector<HTMLButtonElement>('#menu-continue')?.addEventListener('click', (e) => {
+    triggerContinue(e.currentTarget as HTMLButtonElement);
+  });
+
+  root.querySelector<HTMLButtonElement>('#menu-play')?.addEventListener('click', () => {
+    sfx.play('click');
+    callbacks.onNewGame();
+  });
+
+  root.querySelector<HTMLButtonElement>('#menu-header-play')?.addEventListener('click', (e) => {
+    triggerPrimaryAction(e.currentTarget as HTMLButtonElement);
+  });
+
+  root.querySelector<HTMLButtonElement>('#menu-footer-play')?.addEventListener('click', (e) => {
+    triggerPrimaryAction(e.currentTarget as HTMLButtonElement);
+  });
+
+  root.querySelector('#menu-settings')?.addEventListener('click', () => {
+    sfx.play('click');
+    callbacks.onOpenSettings();
+  });
+
+  root.querySelector('#menu-footer-settings')?.addEventListener('click', () => {
+    sfx.play('click');
+    callbacks.onOpenSettings();
+  });
+}

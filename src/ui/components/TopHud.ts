@@ -1,0 +1,140 @@
+import type { SoundEngine } from '@/audio/SoundEngine';
+import type { GameSession } from '@/core/GameSession';
+import type { AppView } from '@/core/Types';
+import { renderIcon } from '@/ui/icons';
+import { formatIDR } from '@/utils/format';
+import type { DayTimeSnapshot } from '@/world/DayNightCycle';
+
+export interface TopHudCallbacks {
+  onTogglePhone: () => void;
+  onBackToMenu: () => void;
+  onOpenSettings: () => void;
+  onNextDay: () => void;
+}
+
+export class TopHud {
+  private readonly el: HTMLElement;
+  private readonly session: GameSession;
+  private readonly sfx: SoundEngine;
+  private readonly callbacks: TopHudCallbacks;
+  private activeView: AppView = 'explore';
+  private phoneOpen = false;
+  private lastTimeSnap: DayTimeSnapshot = {
+    hour: 8,
+    formattedTime: '08:00',
+    phase: 'Pagi',
+    isNight: false,
+  };
+
+  constructor(
+    session: GameSession,
+    sfx: SoundEngine,
+    callbacks: TopHudCallbacks,
+  ) {
+    this.session = session;
+    this.sfx = sfx;
+    this.callbacks = callbacks;
+
+    this.el = document.createElement('header');
+    this.el.id = 'top-hud';
+    this.el.innerHTML = `
+      <div class="hud-group">
+        <button type="button" class="hud-brand" id="hud-menu-btn" title="Menu Utama">AUTO EMPIRE</button>
+        <span class="hud-stat money" id="hud-balance"></span>
+        <span class="hud-stat rep" id="hud-rep"></span>
+        <span class="hud-stat day" id="hud-day"></span>
+      </div>
+      <div class="hud-group">
+        <button type="button" class="btn btn-phone" id="hud-phone-btn" aria-label="Buka Smartphone Pemilik">
+          ${renderIcon('smartphone', 16)}
+          <span>Ponsel</span>
+          <span class="nav-count" id="hud-phone-badge" style="display:none;">0</span>
+        </button>
+        <button type="button" class="btn btn-info" id="hud-next-day">${renderIcon('nextDay', 15)}<span>Hari +1</span></button>
+        <button type="button" class="btn" id="hud-sound-btn" aria-label="Suara">${renderIcon('soundOn', 16)}</button>
+        <button type="button" class="btn" id="hud-settings-btn" aria-label="Pengaturan">${renderIcon('settings', 16)}</button>
+      </div>
+    `;
+
+    this.el.querySelector('#hud-menu-btn')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.callbacks.onBackToMenu();
+    });
+
+    this.el.querySelector('#hud-phone-btn')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.callbacks.onTogglePhone();
+    });
+
+    this.el.querySelector('#hud-next-day')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.callbacks.onNextDay();
+    });
+
+    this.el.querySelector('#hud-sound-btn')?.addEventListener('click', () => {
+      this.session.store.update((draft) => {
+        draft.settings.sound = !draft.settings.sound;
+      }, 'settings:toggle_sound');
+      this.sfx.enabled = this.session.store.getState().settings.sound;
+      if (this.sfx.enabled) this.sfx.play('click');
+      this.refresh();
+    });
+
+    this.el.querySelector('#hud-settings-btn')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.callbacks.onOpenSettings();
+    });
+  }
+
+  getElement(): HTMLElement {
+    return this.el;
+  }
+
+  setActiveState(view: AppView, phoneOpen: boolean): void {
+    this.activeView = view;
+    this.phoneOpen = phoneOpen;
+    const phoneBtn = this.el.querySelector<HTMLButtonElement>('#hud-phone-btn');
+    if (phoneBtn) {
+      phoneBtn.classList.toggle('active', phoneOpen || view !== 'explore');
+    }
+  }
+
+  updateTime(snap: DayTimeSnapshot): void {
+    this.lastTimeSnap = snap;
+    const dayEl = this.el.querySelector('#hud-day');
+    if (dayEl) {
+      const dayNum = this.session.store.getState().day;
+      dayEl.innerHTML = `${renderIcon(snap.isNight ? 'moon' : 'sun', 13)}<span style="margin-left:5px;">H${dayNum} · ${snap.formattedTime} (${snap.phase})</span>`;
+    }
+  }
+
+  refresh(): void {
+    const state = this.session.store.getState();
+    const balEl = this.el.querySelector('#hud-balance');
+    const repEl = this.el.querySelector('#hud-rep');
+    const sndEl = this.el.querySelector('#hud-sound-btn');
+
+    if (balEl) balEl.textContent = formatIDR(state.balance);
+    if (repEl) {
+      repEl.innerHTML = `${renderIcon('star', 13)}<span>Lv.${state.businessLevel} · ${state.reputation.toFixed(1)}</span>`;
+    }
+    this.updateTime(this.lastTimeSnap);
+    if (sndEl) {
+      sndEl.innerHTML = renderIcon(
+        state.settings.sound ? 'soundOn' : 'soundOff',
+        16,
+      );
+    }
+
+    const totalNotices =
+      state.offers.length +
+      state.vehicles.filter((v) => v.location === 'workshop').length;
+    const phoneBadge = this.el.querySelector<HTMLElement>('#hud-phone-badge');
+    if (phoneBadge) {
+      phoneBadge.style.display = totalNotices > 0 ? 'inline-block' : 'none';
+      phoneBadge.textContent = String(totalNotices);
+    }
+
+    this.setActiveState(this.activeView, this.phoneOpen);
+  }
+}

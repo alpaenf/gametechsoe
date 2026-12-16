@@ -1,0 +1,186 @@
+import type { GameSession } from '@/core/GameSession';
+import type { TransactionType } from '@/core/Types';
+import { formatIDR } from '@/utils/format';
+
+export function renderFinanceView(
+  stage: HTMLElement,
+  session: GameSession,
+  activeFilter: 'all' | TransactionType,
+  onChangeFilter: (next: 'all' | TransactionType) => void,
+): void {
+  const state = session.store.getState();
+  const filtered =
+    activeFilter === 'all'
+      ? state.transactions
+      : state.transactions.filter((tx) => tx.type === activeFilter);
+
+  const filters: readonly { id: 'all' | TransactionType; label: string }[] = [
+    { id: 'all', label: 'Semua' },
+    { id: 'sale', label: 'Penjualan' },
+    { id: 'purchase', label: 'Beli Unit' },
+    { id: 'repair', label: 'Reparasi' },
+    { id: 'parts', label: 'Sparepart' },
+    { id: 'upgrade', label: 'Ekspansi' },
+  ];
+
+  stage.innerHTML = `
+    <section class="full-panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-heading">Laporan Keuangan &amp; Ledger</div>
+          <div class="panel-sub">Catatan transaksi lengkap (tidak dibatasi) untuk audit bisnis</div>
+        </div>
+        <span class="pill-tag">${state.transactions.length} Transaksi Tercatat</span>
+      </div>
+
+      <div class="panel-scroll">
+        <div class="kpi-row">
+          <div class="kpi-tile">
+            <div class="kpi-label">Saldo Saat Ini</div>
+            <div class="kpi-val text-high">${formatIDR(state.balance)}</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Total Pemasukan</div>
+            <div class="kpi-val text-high">${formatIDR(state.totalRevenue)}</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Total Pengeluaran</div>
+            <div class="kpi-val text-low">${formatIDR(state.totalExpenses)}</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Net Profit Penjualan</div>
+            <div class="kpi-val ${state.totalProfit >= 0 ? 'text-high' : 'text-low'}">${formatIDR(state.totalProfit)}</div>
+          </div>
+        </div>
+
+        <div class="group-heading">
+          <span>Grafik Saldo Harian</span>
+          <span class="panel-sub">${state.dailyStats.length} hari tercatat</span>
+        </div>
+        <canvas id="finance-chart" height="145" style="width:100%;display:block;background:var(--surface-elevated);border-radius:10px;margin-bottom:18px;"></canvas>
+
+        <div class="group-heading">
+          <span>Riwayat Transaksi</span>
+        </div>
+        <div class="filter-strip">
+          ${filters
+            .map(
+              (f) => `
+              <button type="button" class="filter-pill ${activeFilter === f.id ? 'active' : ''}" data-tx-filter="${f.id}">
+                ${f.label}
+              </button>
+            `,
+            )
+            .join('')}
+        </div>
+
+        <div class="ledger-list">
+          ${
+            filtered.length === 0
+              ? '<div class="panel-sub" style="padding:18px 0;">Belum ada transaksi untuk kategori ini.</div>'
+              : filtered
+                  .slice(0, 100)
+                  .map(
+                    (tx) => `
+                    <div class="ledger-item">
+                      <div>
+                        <span class="panel-sub" style="margin-right:8px;">Hari ${tx.day}</span>
+                        <span>${tx.label}</span>
+                      </div>
+                      <strong class="${tx.amount >= 0 ? 'text-high' : 'text-low'}">
+                        ${tx.amount >= 0 ? '+' : ''}${formatIDR(tx.amount)}
+                      </strong>
+                    </div>
+                  `,
+                  )
+                  .join('')
+          }
+        </div>
+      </div>
+    </section>
+  `;
+
+  stage.querySelectorAll<HTMLButtonElement>('[data-tx-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onChangeFilter(btn.dataset.txFilter as 'all' | TransactionType);
+    });
+  });
+
+  drawDailyBalanceChart(
+    stage.querySelector<HTMLCanvasElement>('#finance-chart'),
+    state.dailyStats,
+  );
+}
+
+function drawDailyBalanceChart(
+  canvas: HTMLCanvasElement | null,
+  stats: readonly { day: number; balance: number }[],
+): void {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth || 420;
+  const h = 145;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const visibleStats = stats.slice(-14);
+  if (visibleStats.length === 0) return;
+
+  const vals = visibleStats.map((s) => s.balance);
+  const minV = Math.min(...vals, 50_000_000) * 0.9;
+  const maxV = Math.max(...vals, 110_000_000) * 1.05;
+  const pad = { l: 16, r: 16, t: 18, b: 24 };
+  const cw = w - pad.l - pad.r;
+  const ch = h - pad.t - pad.b;
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = pad.t + (ch / 3) * i;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y);
+    ctx.lineTo(w - pad.r, y);
+    ctx.stroke();
+  }
+
+  if (visibleStats.length === 1) {
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Hari 1: ${formatIDR(vals[0] ?? 0)}`, w / 2, h - 7);
+    return;
+  }
+
+  ctx.strokeStyle = '#10b981';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  visibleStats.forEach((s, i) => {
+    const x = pad.l + (cw / (visibleStats.length - 1)) * i;
+    const y = pad.t + ch - ((s.balance - minV) / Math.max(1, maxV - minV)) * ch;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  visibleStats.forEach((s, i) => {
+    const x = pad.l + (cw / (visibleStats.length - 1)) * i;
+    const y = pad.t + ch - ((s.balance - minV) / Math.max(1, maxV - minV)) * ch;
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`H${s.day}`, x, h - 6);
+  });
+}

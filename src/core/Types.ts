@@ -1,0 +1,207 @@
+export type VehicleCategory = 'car' | 'moto' | 'bus' | 'truck';
+
+export type VehicleType =
+  | 'sedan'
+  | 'hatchback'
+  | 'suv'
+  | 'mpv'
+  | 'pickup'
+  | 'sports_car'
+  | 'classic_car'
+  | 'scooter'
+  | 'matic'
+  | 'sport_moto'
+  | 'naked_bike'
+  | 'trail_moto'
+  | 'classic_moto'
+  | 'minibus'
+  | 'city_bus'
+  | 'tour_bus'
+  | 'sleeper_bus'
+  | 'light_truck'
+  | 'pickup_truck'
+  | 'box_truck'
+  | 'dump_truck'
+  | 'heavy_truck';
+
+export type VehicleLocation = 'market' | 'workshop' | 'showroom';
+export type PaintFinish = 'gloss' | 'matte';
+
+export type ComponentKey =
+  | 'engine'
+  | 'transmission'
+  | 'tires'
+  | 'body'
+  | 'interior'
+  | 'electrical'
+  | 'brakes'
+  | 'chain'
+  | 'chassis'
+  | 'hydraulic'
+  | 'paint'
+  | 'clean';
+
+export type VehicleConditions = Partial<Record<ComponentKey, number>> & {
+  engine: number;
+  tires: number;
+  body: number;
+  paint: number;
+  clean: number;
+};
+
+export interface MarketNegotiationState {
+  sellerName: string;
+  sellerStyle: string;
+  initialAskingPrice: number;
+  minAcceptable: number;
+  patience: number;
+  lastReply?: string;
+}
+
+export interface Vehicle {
+  id: string;
+  type: VehicleType;
+  category: VehicleCategory;
+  label: string;
+  brand: string;
+  name: string;
+  year: number;
+  mileage: number;
+  baseValue: number;
+  color: string;
+  finish: PaintFinish;
+  cond: VehicleConditions;
+  inspectedComponents: ComponentKey[];
+  location: VehicleLocation;
+  purchasePrice: number;
+  invested: number;
+  askingPrice: number;
+  listed: boolean;
+  marketNegotiation?: MarketNegotiationState;
+}
+
+export type BusinessLevelId = 1 | 2 | 3 | 4 | 5;
+
+export interface CustomerOffer {
+  id: string;
+  vehicleId: string;
+  customerName: string;
+  customerType: string;
+  preferredCategories: VehicleCategory[];
+  offerPrice: number;
+  maxWilling: number;
+  patience: number;
+  day: number;
+  note: string;
+}
+
+export type TransactionType =
+  | 'capital'
+  | 'purchase'
+  | 'repair'
+  | 'parts'
+  | 'upgrade'
+  | 'sale'
+  | 'expense';
+
+export interface TransactionRecord {
+  id: string;
+  day: number;
+  label: string;
+  amount: number;
+  type: TransactionType;
+  vehicleId?: string;
+}
+
+export interface DailyStat {
+  day: number;
+  revenue: number;
+  expenses: number;
+  profit: number;
+  balance: number;
+}
+
+export type QualityPreset = 'low' | 'medium' | 'high';
+
+export interface GameSettings {
+  quality: QualityPreset;
+  sound: boolean;
+  autoSpin: boolean;
+  tutorialCompleted: boolean;
+}
+
+export interface NeighborhoodListing {
+  id: string;
+  vehicle: Vehicle;
+  ownerName: string;
+  ownerPersonality: string;
+  askingPrice: number;
+  minAcceptable: number;
+  patience: number;
+  houseIndex: number;
+  note: string;
+}
+
+export interface AuctionLot {
+  id: string;
+  vehicle: Vehicle;
+  caseTitle: string;
+  formerOwnerTitle: string;
+  startingPrice: number;
+  currentBid: number;
+  highestBidder: string;
+  npcMaxBid: number;
+  npcRivalName: string;
+  sold: boolean;
+}
+
+export type DailyEventEffect =
+  | 'parts_discount'
+  | 'moto_demand'
+  | 'car_demand'
+  | 'bus_demand'
+  | 'truck_demand'
+  | 'seizure_hype'
+  | 'normal';
+
+export interface DailyMarketEvent {
+  headline: string;
+  detail: string;
+  effect: DailyEventEffect;
+}
+
+export interface GameState {
+  schemaVersion: number;
+  showroomName: string;
+  day: number;
+  balance: number;
+  totalProfit: number;
+  totalRevenue: number;
+  totalExpenses: number;
+  vehiclesSold: number;
+  reputation: number;
+  businessLevel: BusinessLevelId;
+  vehicles: Vehicle[];
+  marketListings: Vehicle[];
+  neighborhoodListings: NeighborhoodListing[];
+  auctionLots: AuctionLot[];
+  spareparts: Record<string, number>;
+  tools: string[];
+  upgrades: string[];
+  staff: string[];
+  dailyEvent: DailyMarketEvent;
+  offers: CustomerOffer[];
+  transactions: TransactionRecord[];
+  dailyStats: DailyStat[];
+  settings: GameSettings;
+}
+
+export type AppView =
+  | 'explore'
+  | 'dashboard'
+  | 'marketplace'
+  | 'workshop'
+  | 'store'
+  | 'showroom'
+  | 'finance'
+  | 'settings';

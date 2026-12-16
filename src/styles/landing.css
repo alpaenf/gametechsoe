@@ -1,0 +1,445 @@
+/* Automotive Empire Landing Page */
+.lp-shell {
+  width: 100%;
+  min-height: 100dvh;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  padding-bottom: max(28px, var(--safe-bottom));
+}
+
+.lp-container {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 32px);
+}
+
+/* Header */
+.lp-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: rgba(11, 15, 25, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-top: var(--safe-top);
+}
+
+.lp-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+}
+
+.lp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.lp-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-primary);
+  color: #0b0f19;
+  flex-shrink: 0;
+}
+
+.lp-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lp-nav-anchor {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.lp-nav-anchor:hover {
+  color: var(--text-primary);
+  background: var(--surface-elevated);
+}
+
+.lp-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Hero Section */
+.lp-hero {
+  padding-block: clamp(32px, 6vw, 68px) clamp(36px, 6vw, 64px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.lp-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: start;
+}
+
+.lp-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+  margin-bottom: 12px;
+}
+
+.lp-title {
+  font-size: clamp(28px, 4.4vw, 48px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.028em;
+  color: var(--text-primary);
+  margin-bottom: 16px;
+}
+
+.lp-lead {
+  font-size: clamp(14.5px, 1.6vw, 16.5px);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  max-width: 56ch;
+  margin-bottom: 24px;
+}
+
+.lp-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lp-cta-main {
+  min-height: 46px;
+  padding: 10px 20px;
+  font-size: 14px;
+}
+
+.lp-save-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* Right Spec Console */
+.lp-spec-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  padding: clamp(16px, 2.6vw, 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lp-spec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lp-spec-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lp-spec-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.lp-tab-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lp-tab-btn {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.lp-tab-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(148, 163, 184, 0.42);
+}
+
+.lp-tab-btn[aria-selected="true"] {
+  background: var(--surface-elevated);
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.lp-spec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 124px;
+}
+
+.lp-spec-cat-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.lp-spec-cat-desc {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.lp-spec-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.lp-spec-kv span {
+  color: var(--text-secondary);
+}
+
+.lp-spec-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lp-stat-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.lp-stat-val {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+/* Editorial Districts Section */
+.lp-section {
+  padding-block: clamp(32px, 5vw, 56px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.lp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: start;
+}
+
+.lp-section-title {
+  font-size: clamp(21px, 2.8vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+
+.lp-section-copy {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin-bottom: 14px;
+}
+
+.lp-zone-list {
+  list-style: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lp-zone-item {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.42fr) minmax(0, 1fr);
+  gap: 8px 16px;
+  padding-block: 11px;
+  border-bottom: 1px solid var(--border-subtle);
+  align-items: baseline;
+}
+
+.lp-zone-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lp-zone-role {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Workflow Strip */
+.lp-loop-grid {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.lp-step {
+  border-top: 2px solid var(--border-subtle);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lp-step-num {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-primary);
+}
+
+.lp-step-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lp-step-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* Footer */
+.lp-footer {
+  padding-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.lp-footer-meta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.lp-inline-link {
+  color: var(--text-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.lp-inline-link:hover {
+  color: var(--accent-primary);
+}
+
+.lp-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Tablet breakpoint */
+@media (max-width: 900px) {
+  .lp-hero-grid,
+  .lp-split {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-loop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Narrow phone breakpoint */
+@media (max-width: 620px) {
+  .lp-nav-links {
+    display: none;
+  }
+
+  .lp-zone-item {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .lp-loop-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-spec-stats {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+/* Mobile landscape optimization (keep play action visible quickly on Capacitor/phone) */
+@media (max-height: 520px) and (orientation: landscape) {
+  .lp-nav-row {
+    min-height: 48px;
+  }
+
+  .lp-hero {
+    padding-block: 18px 24px;
+  }
+
+  .lp-hero-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 18px;
+  }
+
+  .lp-title {
+    font-size: clamp(22px, 3.2vw, 30px);
+    margin-bottom: 10px;
+  }
+
+  .lp-lead {
+    font-size: 13px;
+    margin-bottom: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

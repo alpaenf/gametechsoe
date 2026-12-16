@@ -1,0 +1,1562 @@
+import type { SoundEngine } from '@/audio/SoundEngine';
+import type { GameSession } from '@/core/GameSession';
+import type { AppView, PaintFinish, TransactionType, Vehicle } from '@/core/Types';
+import { PAINT_SWATCHES } from '@/data/paints.config';
+import { BUSINESS_UPGRADES } from '@/data/progression.config';
+import { calcOverallCondition } from '@/economy/ValuationService';
+import type { MarketFilter, MarketSort } from '@/marketplace/MarketplaceService';
+import { triggerHaptic } from '@/mobile/HapticsBridge';
+import type {
+  InteractionTarget,
+  WorldSceneManager,
+} from '@/scenes/WorldSceneManager';
+import { DEFAULT_SAVE_SLOT } from '@/storage/IndexedDbStorage';
+import type {
+  GameStorageRepository,
+  PreferencesRepository,
+} from '@/storage/StoragePort';
+import { BottomBar } from '@/ui/components/BottomBar';
+import { MiniMap } from '@/ui/components/MiniMap';
+import { ModalManager } from '@/ui/components/ModalManager';
+import { SmartphoneDrawer } from '@/ui/components/SmartphoneDrawer';
+import { ToastManager } from '@/ui/components/ToastManager';
+import { TopHud } from '@/ui/components/TopHud';
+import { VirtualJoystick } from '@/ui/components/VirtualJoystick';
+import { renderIcon } from '@/ui/icons';
+import { openAuctionModal } from '@/ui/views/AuctionModal';
+import { openDailySummaryModal } from '@/ui/views/DailySummaryModal';
+import { renderDashboardView } from '@/ui/views/DashboardView';
+import { renderFinanceView } from '@/ui/views/FinanceView';
+import { openInspectionModal } from '@/ui/views/InspectionModal';
+import { renderMainMenu } from '@/ui/views/MainMenuView';
+import { renderMarketplaceView } from '@/ui/views/MarketplaceView';
+import { openNegotiationModal } from '@/ui/views/NegotiationModal';
+import { openNeighborhoodOfferModal } from '@/ui/views/NeighborhoodOfferModal';
+import { openSettingsModal } from '@/ui/views/SettingsModal';
+import { renderShowroomView } from '@/ui/views/ShowroomView';
+import {
+  renderSparepartStoreView,
+  type PartsFilter,
+} from '@/ui/views/SparepartStoreView';
+import { openTutorialModal } from '@/ui/views/TutorialModal';
+import {
+  renderWorkshopView,
+  type WorkshopViewState,
+} from '@/ui/views/WorkshopView';
+import { formatIDR } from '@/utils/format';
+
+/**
+ * Coordinates the walkable & drivable 3D simulator HUD, Minimap, Test Drive,
+ * animated NPC negotiations, and Business Tablet overlay views.
+ */
+export class UIManager {
+  private readonly session: GameSession;
+  private readonly loadWorldScene: () => Promise<WorldSceneManager>;
+  private worldSceneOrNull: WorldSceneManager | null = null;
+  private worldScenePromise: Promise<WorldSceneManager> | null = null;
+  private readonly sfx: SoundEngine;
+  private readonly storage: GameStorageRepository;
+  private readonly prefs: PreferencesRepository;
+  private readonly uiRoot: HTMLElement;
+  private readonly modal: ModalManager;
+  private readonly toast: ToastManager;
+  private readonly hud: TopHud;
+  private readonly bottomBar: BottomBar;
+  private readonly smartphone: SmartphoneDrawer;
+  private readonly joystick: VirtualJoystick;
+  private readonly minimap: MiniMap;
+
+  private inGame = false;
+  private enteringGame = false;
+  private currentView: AppView = 'explore';
+  private marketFilter: MarketFilter = 'all';
+  private marketSort: MarketSort = 'price_asc';
+  private partsFilter: PartsFilter = 'all';
+  private financeFilter: 'all' | TransactionType = 'all';
+
+  private stageEl: HTMLElement | null = null;
+  private simControlsEl: HTMLElement | null = null;
+  private driveControlsEl: HTMLElement | null = null;
+  private testDriveBannerEl: HTMLElement | null = null;
+  private interactBtn: HTMLButtonElement | null = null;
+  private driveBtn: HTMLButtonElement | null = null;
+  private camToggleBtn: HTMLButtonElement | null = null;
+  private driveCamBtn: HTMLButtonElement | null = null;
+  private carInspectStripEl: HTMLElement | null = null;
+  private carHoodBtn: HTMLButtonElement | null = null;
+  private carDoorBtn: HTMLButtonElement | null = null;
+  private carInteriorBtn: HTMLButtonElement | null = null;
+  private driveSpeedEl: HTMLElement | null = null;
+  private driveRecallBtn: HTMLButtonElement | null = null;
+  private lastDrivenVehicleId: string | null = null;
+  private activeTarget: InteractionTarget | null = null;
+  private readonly onKeyDownBound: (e: KeyboardEvent) => void;
+
+  private saveTimer: number | null = null;
+  private uiSyncInterval: number | null = null;
+  private buyerArrivalInterval: number | null = null;
+  private testDriveCountdownTimer: number | null = null;
+  private testDriveOnReturn: (() => void) | null = null;
+
+  private readonly workshopState: WorkshopViewState = {
+    selectedVehicleId: null,
+    selectedComponent: 'engine',
+    selectedPaintHex: PAINT_SWATCHES[0]!.hex,
+    selectedFinish: 'gloss',
+    isRepairing: false,
+  };
+
+  constructor(
+    session: GameSession,
+    loadWorldScene: () => Promise<WorldSceneManager>,
+    sfx: SoundEngine,
+    storage: GameStorageRepository,
+    prefs: PreferencesRepository,
+    uiRoot: HTMLElement,
+    modalBackdrop: HTMLElement,
+    toastContainer: HTMLElement,
+  ) {
+    this.session = session;
+    this.loadWorldScene = loadWorldScene;
+    this.sfx = sfx;
+    this.storage = storage;
+    this.prefs = prefs;
+    this.uiRoot = uiRoot;
+    this.modal = new ModalManager(modalBackdrop);
+    this.toast = new ToastManager(toastContainer, session.bus);
+    this.minimap = new MiniMap();
+
+    this.joystick = new VirtualJoystick((x, y) => {
+      this.worldSceneOrNull?.player.setJoystickInput(x, y);
+    });
+
+    this.smartphone = new SmartphoneDrawer(session, sfx, {
+      onOpenApp: (view) => this.navigate(view),
+      onTeleportZone: (zone) => {
+        this.exitDrivingCleanly();
+        this.worldScene.teleportPlayerTo(zone);
+        this.navigate('explore');
+      },
+      onRecallParked: () => {
+        const recalled = this.worldScene.recallAllParkedVehicles(
+          this.session.store.getState(),
+        );
+        if (recalled > 0) {
+          this.session.bus.emit('toast:show', {
+            message: `${recalled} kendaraan diparkirkan kembali ke slot Bengkel/Showroom.`,
+            level: 'info',
+          });
+        }
+      },
+      getParkedCount: () => this.worldScene.getParkedOverrideIds().length,
+      onClose: () => {
+        this.hud.setActiveState(this.currentView, false);
+      },
+      onSoundToggled: () => {
+        this.hud.refresh();
+      },
+    });
+
+    this.hud = new TopHud(session, sfx, {
+      onTogglePhone: () => this.toggleSmartphone(),
+      onBackToMenu: () => {
+        this.exitDrivingCleanly();
+        void this.flushAutoSave().then(() => this.showMainMenu());
+      },
+      onOpenSettings: () => this.openSettings(),
+      onNextDay: () => {
+        this.exitDrivingCleanly();
+        const res = this.session.advanceDay();
+        this.worldScene.resetMorning();
+        this.worldScene.syncWorldState(this.session.store.getState());
+        this.refreshControlLayers();
+        this.renderActiveView();
+
+        openDailySummaryModal(
+          {
+            previousDay: res.previousDaySummary.day,
+            revenue: res.previousDaySummary.revenue,
+            expenses: res.previousDaySummary.expenses,
+            profit: res.previousDaySummary.profit,
+            newDay: res.day,
+            newOffersCount: res.newOffersCount,
+            event: this.session.store.getState().dailyEvent,
+          },
+          this.sfx,
+          this.modal,
+        );
+      },
+    });
+
+    this.bottomBar = new BottomBar(session, sfx, {
+      onSelectVehicle: (vehicleId) => {
+        this.workshopState.selectedVehicleId = vehicleId;
+        const picked = this.session.store
+          .getState()
+          .vehicles.find((v) => v.id === vehicleId);
+        if (picked) {
+          this.workshopState.selectedPaintHex = picked.color;
+          this.workshopState.selectedFinish = picked.finish;
+        }
+        this.renderActiveView();
+      },
+      onOpenPhone: () => {
+        this.navigate('explore');
+        this.openSmartphone();
+      },
+      onReturnToWalk: () => this.navigate('explore'),
+    });
+
+    this.session.bus.on('state:changed', ({ reason }) => {
+      this.worldSceneOrNull?.syncWorldState(this.session.store.getState());
+      if (this.inGame) {
+        this.hud.refresh();
+        this.smartphone.refresh();
+        this.scheduleAutoSave();
+      }
+      if (reason === 'negotiation:sale_settled' || reason === 'auction:won') {
+        triggerHaptic('medium');
+      }
+      if (reason.startsWith('settings:') || reason === 'tutorial:completed') {
+        void this.prefs.saveSettings(this.session.store.getState().settings);
+      }
+    });
+
+    this.session.bus.on('vehicle:selected', ({ vehicleId }) => {
+      this.workshopState.selectedVehicleId = vehicleId;
+      const picked = vehicleId
+        ? this.session.store.getState().vehicles.find((v) => v.id === vehicleId)
+        : undefined;
+      if (picked) {
+        this.workshopState.selectedPaintHex = picked.color;
+        this.workshopState.selectedFinish = picked.finish;
+      }
+    });
+
+    this.onKeyDownBound = (e: KeyboardEvent) => {
+      if (!this.inGame) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+
+      if (e.code === 'Escape') {
+        if (
+          this.modal.isOpen() ||
+          this.smartphone.isOpen() ||
+          this.worldSceneOrNull?.isInspectingInterior() ||
+          (this.inGame && this.currentView !== 'explore')
+        ) {
+          e.preventDefault();
+          this.handleHardwareBack();
+        }
+        return;
+      }
+
+      if (this.modal.isOpen() || !this.inGame) return;
+
+      if (e.code === 'KeyP' || e.code === 'Tab') {
+        e.preventDefault();
+        this.sfx.play('click');
+        this.toggleSmartphone();
+        return;
+      }
+
+      if (this.smartphone.isOpen() || this.currentView !== 'explore') return;
+
+      if (e.code === 'KeyE' && !this.worldScene.isDriving() && this.activeTarget) {
+        e.preventDefault();
+        this.handleInteract();
+        return;
+      }
+
+      if (e.code === 'KeyF') {
+        if (this.worldScene.isDriving()) {
+          e.preventDefault();
+          this.sfx.play('click');
+          this.exitDrivingCleanly();
+        } else if (
+          this.activeTarget &&
+          (this.activeTarget.kind === 'workshop_vehicle' ||
+            this.activeTarget.kind === 'showroom_vehicle')
+        ) {
+          e.preventDefault();
+          this.tryEnterTargetVehicle(this.activeTarget.id);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', this.onKeyDownBound);
+    window.addEventListener('pagehide', () => {
+      if (this.inGame) void this.flushAutoSave();
+    });
+  }
+
+  private scheduleAutoSave(): void {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+    }
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = null;
+      void this.flushAutoSave();
+    }, 250);
+  }
+
+  async flushAutoSave(): Promise<void> {
+    try {
+      await this.storage.saveGame(
+        this.session.store.getState(),
+        DEFAULT_SAVE_SLOT,
+      );
+    } catch {
+      // Ignore transient storage write failures
+    }
+  }
+
+  private get worldScene(): WorldSceneManager {
+    if (!this.worldSceneOrNull) {
+      throw new Error('WorldSceneManager requested before game session started.');
+    }
+    return this.worldSceneOrNull;
+  }
+
+  private async ensureWorldScene(): Promise<WorldSceneManager> {
+    if (this.worldSceneOrNull) return this.worldSceneOrNull;
+    if (!this.worldScenePromise) {
+      this.worldScenePromise = this.loadWorldScene().then((scene) => {
+        scene.setOnProximityTargetChange((target) => {
+          this.activeTarget = target;
+          this.refreshInteractButton();
+        });
+        scene.setOnTimeUpdate((snap) => {
+          if (this.inGame) {
+            this.hud.updateTime(snap);
+            this.smartphone.updateTime(snap);
+          }
+        });
+        this.worldSceneOrNull = scene;
+        return scene;
+      });
+    }
+    return this.worldScenePromise;
+  }
+
+  private preloadWorldScene(): void {
+    void this.ensureWorldScene();
+  }
+
+  isInGameSession(): boolean {
+    return this.inGame;
+  }
+
+  handleHardwareBack(): boolean {
+    if (this.modal.isOpen()) {
+      this.modal.close();
+      return true;
+    }
+    if (this.smartphone.isOpen()) {
+      this.smartphone.close();
+      return true;
+    }
+    if (this.worldSceneOrNull?.isInspectingInterior()) {
+      this.worldSceneOrNull.exitInteriorInspect();
+      this.refreshInteractButton();
+      return true;
+    }
+    if (this.worldSceneOrNull?.isDriving()) {
+      this.exitDrivingCleanly();
+      return true;
+    }
+    if (this.inGame) {
+      if (this.currentView !== 'explore') {
+        this.navigate('explore');
+        return true;
+      }
+      void this.flushAutoSave().then(() => this.showMainMenu());
+      return true;
+    }
+    return false;
+  }
+
+  async boot(): Promise<void> {
+    await this.showMainMenu();
+  }
+
+  private async showMainMenu(): Promise<void> {
+    this.inGame = false;
+    document.body.classList.remove('in-game-mode');
+    this.smartphone.close();
+    this.stopUiSyncLoop();
+    this.joystick.reset();
+    this.sfx.stopEngineLoop();
+    if (this.worldSceneOrNull) {
+      this.worldSceneOrNull.setExploreMode(false);
+      this.worldSceneOrNull.pause();
+    }
+
+    const saves = await this.storage.listSaves();
+    const autoMeta = saves.find((s) => s.slotId === DEFAULT_SAVE_SLOT) ?? null;
+
+    renderMainMenu(this.uiRoot, this.sfx, {
+      savedMeta: autoMeta,
+      onContinue: async () => {
+        const saved = await this.storage.loadSave(DEFAULT_SAVE_SLOT);
+        if (saved) {
+          this.session.store.replaceState(saved, 'storage:continue');
+          this.session.marketplace.ensureListingsPopulated();
+          this.session.neighborhood.ensureListingsPopulated();
+          this.session.auction.ensureLotsPopulated();
+        }
+        await this.enterGame();
+      },
+      onNewGame: () => {
+        this.preloadWorldScene();
+        if (autoMeta) {
+          this.confirmOverwriteNewGame();
+        } else {
+          this.startFreshAndEnter();
+        }
+      },
+      onOpenSettings: () => this.openSettings(),
+    });
+  }
+
+  private confirmOverwriteNewGame(): void {
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div class="modal-title">Mulai Bisnis Baru?</div>
+        <button type="button" class="modal-close" id="ng-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+      </div>
+      <p class="panel-sub" style="line-height:1.5;">
+        Memulai permainan baru akan menimpa simpanan otomatis Anda saat ini (simpanan manual di Pengaturan tetap aman).
+      </p>
+      <div class="menu-row-2">
+        <button type="button" class="btn" id="ng-cancel">Batal</button>
+        <button type="button" class="btn btn-primary" id="ng-confirm">Mulai Baru</button>
+      </div>
+    `);
+
+    card.querySelector('#ng-close')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#ng-cancel')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#ng-confirm')?.addEventListener('click', () => {
+      this.modal.close();
+      this.startFreshAndEnter();
+    });
+  }
+
+  private startFreshAndEnter(): void {
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div class="modal-title">Beri Nama Showroom Anda</div>
+        <button type="button" class="modal-close" id="sn-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+      </div>
+      <p class="panel-sub" style="line-height:1.5;">
+        Nama ini akan terpampang di papan nama 3D Showroom Anda dan tercatat pada profil bisnis.
+      </p>
+      <div>
+        <label class="panel-sub" for="sn-input" style="display:block;margin-bottom:6px;">Nama Showroom (maks 28 karakter):</label>
+        <input type="text" id="sn-input" class="input-control" maxlength="28" placeholder="Contoh: Garasi Nusantara" value="Showroom Otomotif" />
+      </div>
+      <button type="button" class="btn btn-primary btn-block" id="sn-start">Mulai Bisnis Sekarang</button>
+    `);
+
+    const launch = async () => {
+      const startBtn = card.querySelector<HTMLButtonElement>('#sn-start');
+      if (startBtn) {
+        startBtn.disabled = true;
+        startBtn.textContent = 'Memuat Dunia 3D...';
+      }
+      const input = card.querySelector<HTMLInputElement>('#sn-input');
+      const chosen = input?.value ?? '';
+      this.session.startNewGame(chosen);
+      await this.flushAutoSave();
+      await this.enterGame();
+      this.modal.close();
+    };
+
+    card.querySelector('#sn-close')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#sn-start')?.addEventListener('click', () => {
+      this.sfx.play('cash');
+      void launch();
+    });
+    card.querySelector<HTMLInputElement>('#sn-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        this.sfx.play('cash');
+        void launch();
+      }
+    });
+  }
+
+  private async enterGame(): Promise<void> {
+    if (this.enteringGame) return;
+    this.enteringGame = true;
+    try {
+      const scene = await this.ensureWorldScene();
+      scene.resume();
+      document.body.classList.add('in-game-mode');
+      this.inGame = true;
+    const state = this.session.store.getState();
+    this.sfx.enabled = state.settings.sound;
+    scene.setQuality(state.settings.quality);
+    scene.syncWorldState(state);
+    scene.teleportPlayerTo('workshop');
+
+    this.uiRoot.className = 'in-game';
+    this.uiRoot.innerHTML = '';
+
+    this.stageEl = document.createElement('main');
+    this.stageEl.id = 'main-stage';
+
+    this.simControlsEl = this.buildSimulatorControls();
+    this.driveControlsEl = this.buildDriveControls();
+
+    this.testDriveBannerEl = document.createElement('div');
+    this.testDriveBannerEl.className = 'testdrive-banner';
+    this.testDriveBannerEl.style.display = 'none';
+
+    this.uiRoot.append(
+      this.hud.getElement(),
+      this.minimap.getElement(),
+      this.testDriveBannerEl,
+      this.stageEl,
+      this.bottomBar.getElement(),
+      this.simControlsEl,
+      this.driveControlsEl,
+      this.smartphone.getElement(),
+    );
+
+    this.startUiSyncLoop();
+    this.navigate('explore');
+
+      if (!state.settings.tutorialCompleted) {
+        openTutorialModal(this.session, this.sfx, this.modal);
+      }
+    } finally {
+      this.enteringGame = false;
+    }
+  }
+
+  private startUiSyncLoop(): void {
+    this.stopUiSyncLoop();
+    this.uiSyncInterval = window.setInterval(() => {
+      if (!this.inGame) return;
+      if (this.currentView === 'explore') {
+        this.minimap.draw(this.worldScene.getMinimapSnapshot());
+      }
+      if (this.worldScene.isDriving()) {
+        this.sfx.updateEngineRpm(Math.abs(this.worldScene.drive.speed) / 16);
+        if (this.driveSpeedEl) {
+          this.driveSpeedEl.textContent = `${this.worldScene.getDrivenSpeedKmh()} km/h`;
+        }
+      }
+    }, 100);
+
+    this.buyerArrivalInterval = window.setInterval(() => {
+      if (!this.inGame || this.modal.isOpen()) return;
+      const listed = this.session.inventory
+        .getShowroomVehicles()
+        .filter((v) => v.listed);
+      for (const v of listed) {
+        const offer = this.session.showroom.generateOfferForVehicle(v, false);
+        if (offer) {
+          this.sfx.play('click');
+          this.session.bus.emit('toast:show', {
+            message: `${offer.customerName} berjalan masuk ke Showroom melihat ${v.name}!`,
+            level: 'info',
+          });
+          if (this.currentView === 'showroom') {
+            this.renderActiveView();
+          }
+          break;
+        }
+      }
+    }, 18000);
+  }
+
+  private stopUiSyncLoop(): void {
+    if (this.uiSyncInterval !== null) {
+      window.clearInterval(this.uiSyncInterval);
+      this.uiSyncInterval = null;
+    }
+    if (this.buyerArrivalInterval !== null) {
+      window.clearInterval(this.buyerArrivalInterval);
+      this.buyerArrivalInterval = null;
+    }
+  }
+
+  private buildSimulatorControls(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.id = 'sim-hud-controls';
+
+    const rightBox = document.createElement('div');
+    rightBox.className = 'sim-right-controls';
+
+    this.carInspectStripEl = document.createElement('div');
+    this.carInspectStripEl.className = 'car-inspect-strip';
+    this.carInspectStripEl.style.display = 'none';
+
+    this.carHoodBtn = document.createElement('button');
+    this.carHoodBtn.type = 'button';
+    this.carHoodBtn.className = 'btn';
+    this.carHoodBtn.textContent = 'Kap Mesin';
+    this.carHoodBtn.addEventListener('click', () => {
+      const vid = this.getActiveVehicleId();
+      if (!vid) return;
+      this.sfx.play('click');
+      this.worldScene.toggleVehicleHood(vid);
+      this.refreshInteractButton();
+    });
+
+    this.carDoorBtn = document.createElement('button');
+    this.carDoorBtn.type = 'button';
+    this.carDoorBtn.className = 'btn';
+    this.carDoorBtn.textContent = 'Buka Pintu';
+    this.carDoorBtn.addEventListener('click', () => {
+      const vid = this.getActiveVehicleId();
+      if (!vid) return;
+      this.sfx.play('click');
+      this.worldScene.toggleVehicleDoors(vid);
+      this.refreshInteractButton();
+    });
+
+    this.carInteriorBtn = document.createElement('button');
+    this.carInteriorBtn.type = 'button';
+    this.carInteriorBtn.className = 'btn';
+    this.carInteriorBtn.textContent = 'Lihat Interior';
+    this.carInteriorBtn.addEventListener('click', () => {
+      this.sfx.play('click');
+      if (this.worldScene.isInspectingInterior()) {
+        this.worldScene.exitInteriorInspect();
+      } else {
+        const vid = this.getActiveVehicleId();
+        if (vid) this.worldScene.enterInteriorInspect(vid);
+      }
+      this.refreshInteractButton();
+    });
+
+    this.carInspectStripEl.append(
+      this.carHoodBtn,
+      this.carDoorBtn,
+      this.carInteriorBtn,
+    );
+
+    const actionRow = document.createElement('div');
+    actionRow.className = 'sim-action-row';
+
+    this.camToggleBtn = document.createElement('button');
+    this.camToggleBtn.type = 'button';
+    this.camToggleBtn.className = 'btn';
+    this.camToggleBtn.innerHTML = `${renderIcon('camera', 15)}<span>Kamera: 3rd</span>`;
+    this.camToggleBtn.addEventListener('click', () => {
+      this.sfx.play('click');
+      const mode = this.worldScene.toggleCameraMode();
+      if (this.camToggleBtn) {
+        this.camToggleBtn.innerHTML = `${renderIcon('camera', 15)}<span>${
+          mode === 'third_person' ? 'Kamera: 3rd' : 'Kamera: 1st'
+        }</span>`;
+      }
+    });
+
+    this.interactBtn = document.createElement('button');
+    this.interactBtn.type = 'button';
+    this.interactBtn.className = 'btn btn-interact';
+    this.interactBtn.disabled = true;
+    this.interactBtn.innerHTML = `${renderIcon('hand', 16)}<span>Dekati Objek / NPC</span>`;
+    this.interactBtn.addEventListener('click', () => {
+      this.handleInteract();
+    });
+
+    this.driveBtn = document.createElement('button');
+    this.driveBtn.type = 'button';
+    this.driveBtn.className = 'btn btn-positive';
+    this.driveBtn.style.display = 'none';
+    this.driveBtn.innerHTML = `${renderIcon('wheel', 16)}<span>Kendarai</span>`;
+    this.driveBtn.addEventListener('click', () => {
+      if (
+        this.activeTarget &&
+        (this.activeTarget.kind === 'workshop_vehicle' ||
+          this.activeTarget.kind === 'showroom_vehicle')
+      ) {
+        this.tryEnterTargetVehicle(this.activeTarget.id);
+      }
+    });
+
+    actionRow.append(this.camToggleBtn, this.driveBtn, this.interactBtn);
+    rightBox.append(this.carInspectStripEl, actionRow);
+    wrap.append(this.joystick.getElement(), rightBox);
+    return wrap;
+  }
+
+  private buildDriveControls(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.id = 'drive-hud-controls';
+
+    const leftGroup = document.createElement('div');
+    leftGroup.className = 'drive-pad-group';
+
+    const makeHoldBtn = (
+      className: string,
+      html: string,
+      label: string,
+      onDown: () => void,
+      onUp: () => void,
+    ) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `btn ${className}`;
+      btn.setAttribute('aria-label', label);
+      btn.innerHTML = html;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        onDown();
+      });
+      btn.addEventListener('pointerup', onUp);
+      btn.addEventListener('pointerleave', onUp);
+      btn.addEventListener('pointercancel', onUp);
+      return btn;
+    };
+
+    const steerLeft = makeHoldBtn(
+      'btn-steer',
+      renderIcon('left', 22),
+      'Belok Kiri',
+      () => this.worldScene.drive.setTouchControls({ steer: -1 }),
+      () => this.worldScene.drive.setTouchControls({ steer: 0 }),
+    );
+    const steerRight = makeHoldBtn(
+      'btn-steer',
+      renderIcon('right', 22),
+      'Belok Kanan',
+      () => this.worldScene.drive.setTouchControls({ steer: 1 }),
+      () => this.worldScene.drive.setTouchControls({ steer: 0 }),
+    );
+    leftGroup.append(steerLeft, steerRight);
+
+    const rightBox = document.createElement('div');
+    rightBox.className = 'sim-right-controls';
+
+    const utilRow = document.createElement('div');
+    utilRow.className = 'sim-action-row';
+
+    const hornBtn = document.createElement('button');
+    hornBtn.type = 'button';
+    hornBtn.className = 'btn';
+    hornBtn.innerHTML = `${renderIcon('horn', 15)}<span>Klakson</span>`;
+    hornBtn.addEventListener('click', () => {
+      this.sfx.play('horn');
+      triggerHaptic('light');
+    });
+
+    this.driveCamBtn = document.createElement('button');
+    this.driveCamBtn.type = 'button';
+    this.driveCamBtn.className = 'btn';
+    this.driveCamBtn.innerHTML = `${renderIcon('camera', 15)}<span>Kamera</span>`;
+    this.driveCamBtn.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.worldScene.toggleCameraMode();
+    });
+
+    this.driveSpeedEl = document.createElement('span');
+    this.driveSpeedEl.id = 'drive-speed-pill';
+    this.driveSpeedEl.className = 'drive-speed-pill';
+    this.driveSpeedEl.textContent = '0 km/h';
+
+    this.driveRecallBtn = document.createElement('button');
+    this.driveRecallBtn.type = 'button';
+    this.driveRecallBtn.className = 'btn';
+    this.driveRecallBtn.innerHTML = `${renderIcon('resetCam', 15)}<span>Balik Slot</span>`;
+    this.driveRecallBtn.addEventListener('click', () => {
+      const drivenId = this.worldScene.getDrivenVehicleId();
+      if (!drivenId || this.worldScene.isTestDriving()) return;
+      this.sfx.play('click');
+      this.exitDrivingCleanly();
+      if (this.worldScene.recallVehiclePark(drivenId, this.session.store.getState())) {
+        this.session.bus.emit('toast:show', {
+          message: 'Kendaraan dikembalikan ke slot parkir Bengkel/Showroom.',
+          level: 'info',
+        });
+      }
+    });
+
+    const exitBtn = document.createElement('button');
+    exitBtn.type = 'button';
+    exitBtn.className = 'btn btn-danger';
+    exitBtn.innerHTML = `${renderIcon('exit', 15)}<span>Keluar Mobil</span>`;
+    exitBtn.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.exitDrivingCleanly();
+    });
+    utilRow.append(this.driveSpeedEl, hornBtn, this.driveCamBtn, this.driveRecallBtn, exitBtn);
+
+    const pedalRow = document.createElement('div');
+    pedalRow.className = 'drive-pad-group';
+    const brakeBtn = makeHoldBtn(
+      'btn-pedal btn-danger',
+      'REM',
+      'Rem atau Mundur',
+      () => this.worldScene.drive.setTouchControls({ throttle: -1 }),
+      () => this.worldScene.drive.setTouchControls({ throttle: 0 }),
+    );
+    const gasBtn = makeHoldBtn(
+      'btn-pedal btn-positive',
+      'GAS',
+      'Gas Maju',
+      () => this.worldScene.drive.setTouchControls({ throttle: 1 }),
+      () => this.worldScene.drive.setTouchControls({ throttle: 0 }),
+    );
+    pedalRow.append(brakeBtn, gasBtn);
+
+    rightBox.append(utilRow, pedalRow);
+    wrap.append(leftGroup, rightBox);
+    return wrap;
+  }
+
+  private startTestDriveFlow(vehicle: Vehicle, onReturn: () => void): void {
+    this.stopTestDriveTimer();
+    this.testDriveOnReturn = onReturn;
+    this.worldScene.startTestDrive(vehicle);
+    this.sfx.startEngineLoop();
+    this.navigate('explore');
+    this.refreshControlLayers();
+
+    let secs = 15;
+    if (this.testDriveBannerEl) {
+      this.testDriveBannerEl.style.display = 'block';
+      this.testDriveBannerEl.textContent = `Test Drive ${vehicle.name}: ${secs} dtk`;
+    }
+
+    this.testDriveCountdownTimer = window.setInterval(() => {
+      secs -= 1;
+      if (secs <= 0) {
+        this.exitDrivingCleanly();
+        return;
+      }
+      if (this.testDriveBannerEl) {
+        this.testDriveBannerEl.textContent = `Test Drive ${vehicle.name}: ${secs} dtk`;
+      }
+    }, 1000);
+  }
+
+  private stopTestDriveTimer(): void {
+    if (this.testDriveCountdownTimer !== null) {
+      window.clearInterval(this.testDriveCountdownTimer);
+      this.testDriveCountdownTimer = null;
+    }
+    if (this.testDriveBannerEl) {
+      this.testDriveBannerEl.style.display = 'none';
+    }
+  }
+
+  private exitDrivingCleanly(): void {
+    if (!this.worldSceneOrNull) return;
+    const wasTestDrive = this.worldSceneOrNull.isTestDriving();
+    const returnCb = this.testDriveOnReturn;
+    this.testDriveOnReturn = null;
+    this.stopTestDriveTimer();
+    this.sfx.stopEngineLoop();
+    if (this.worldSceneOrNull.isDriving()) {
+      this.worldSceneOrNull.exitDrivenVehicle();
+    }
+    this.refreshControlLayers();
+    if (wasTestDrive && returnCb) {
+      returnCb();
+    }
+  }
+
+  private refreshControlLayers(): void {
+    const isExplore = this.currentView === 'explore';
+    const driving = this.worldScene.isDriving();
+    this.minimap.setVisible(isExplore);
+    if (this.simControlsEl) {
+      this.simControlsEl.style.display = isExplore && !driving ? 'flex' : 'none';
+    }
+    if (this.driveControlsEl) {
+      this.driveControlsEl.style.display = isExplore && driving ? 'flex' : 'none';
+    }
+    if (this.driveRecallBtn) {
+      this.driveRecallBtn.style.display =
+        driving && !this.worldScene.isTestDriving() ? 'inline-flex' : 'none';
+    }
+    if (driving && this.driveSpeedEl) {
+      this.driveSpeedEl.textContent = `${this.worldScene.getDrivenSpeedKmh()} km/h`;
+    }
+  }
+
+  private getActiveVehicleId(): string | null {
+    const t = this.activeTarget;
+    if (!t) return null;
+    if (
+      t.kind === 'market_vehicle' ||
+      t.kind === 'workshop_vehicle' ||
+      t.kind === 'showroom_vehicle'
+    ) {
+      return t.id;
+    }
+    if (
+      t.kind === 'neighborhood_owner' ||
+      t.kind === 'auction_lot' ||
+      t.kind === 'buyer_offer'
+    ) {
+      return t.vehicleId;
+    }
+    return null;
+  }
+
+  private refreshInteractButton(): void {
+    const inspecting = this.worldScene.isInspectingInterior();
+    const activeVehId = this.getActiveVehicleId();
+
+    if (this.carInspectStripEl) {
+      if (!activeVehId && !inspecting) {
+        this.carInspectStripEl.style.display = 'none';
+      } else {
+        const caps = activeVehId
+          ? this.worldScene.getVehicleArticulation(activeVehId)
+          : { hasDoors: false, hasHood: false, doorsOpen: false, hoodOpen: false };
+        this.carInspectStripEl.style.display = 'flex';
+        if (this.carHoodBtn) {
+          this.carHoodBtn.style.display = caps.hasHood ? 'inline-flex' : 'none';
+          this.carHoodBtn.classList.toggle('active', caps.hoodOpen);
+          this.carHoodBtn.textContent = caps.hoodOpen ? 'Tutup Kap' : 'Kap Mesin';
+        }
+        if (this.carDoorBtn) {
+          this.carDoorBtn.style.display = caps.hasDoors ? 'inline-flex' : 'none';
+          this.carDoorBtn.classList.toggle('active', caps.doorsOpen);
+          this.carDoorBtn.textContent = caps.doorsOpen ? 'Tutup Pintu' : 'Buka Pintu';
+        }
+        if (this.carInteriorBtn) {
+          this.carInteriorBtn.classList.toggle('active', inspecting);
+          this.carInteriorBtn.textContent = inspecting ? 'Keluar Interior' : 'Lihat Interior';
+        }
+      }
+    }
+
+    if (!this.interactBtn) return;
+    if (!this.activeTarget) {
+      this.interactBtn.disabled = true;
+      this.interactBtn.classList.remove('btn-primary');
+      this.interactBtn.innerHTML = `${renderIcon('hand', 16)}<span>Dekati Objek / NPC</span>`;
+      if (this.driveBtn) this.driveBtn.style.display = 'none';
+      return;
+    }
+    this.interactBtn.disabled = false;
+    this.interactBtn.classList.add('btn-primary');
+    this.interactBtn.innerHTML = `${renderIcon('hand', 16)}<span>${this.activeTarget.actionText}</span>`;
+
+    if (this.driveBtn) {
+      const drivable =
+        this.activeTarget.kind === 'workshop_vehicle' ||
+        this.activeTarget.kind === 'showroom_vehicle';
+      this.driveBtn.style.display = drivable ? 'inline-flex' : 'none';
+    }
+  }
+
+  private handleInteract(): void {
+    const t = this.activeTarget;
+    if (!t) return;
+    this.sfx.play('click');
+    this.joystick.reset();
+
+    if (t.kind === 'market_vehicle') {
+      const openMarketModal = () => {
+        this.worldScene.startNegotiationFocus(t.id, 'talking');
+        openInspectionModal(
+          t.id,
+          this.session,
+          this.sfx,
+          this.modal,
+          () => {
+            this.worldScene.stopNegotiationFocus();
+            this.worldScene.teleportPlayerTo('workshop');
+            this.navigate('explore');
+          },
+          () => {},
+          (veh) => {
+            this.worldScene.stopNegotiationFocus();
+            this.startTestDriveFlow(veh, openMarketModal);
+          },
+          {
+            onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+            onClosed: () => this.worldScene.stopNegotiationFocus(),
+          },
+        );
+      };
+      openMarketModal();
+      return;
+    }
+
+    if (t.kind === 'workshop_vehicle') {
+      this.workshopState.selectedVehicleId = t.id;
+      const picked = this.session.store
+        .getState()
+        .vehicles.find((v) => v.id === t.id);
+      if (picked) {
+        this.workshopState.selectedPaintHex = picked.color;
+        this.workshopState.selectedFinish = picked.finish;
+      }
+      this.navigate('workshop');
+      return;
+    }
+
+    if (t.kind === 'showroom_vehicle') {
+      this.workshopState.selectedVehicleId = t.id;
+      this.navigate('showroom');
+      return;
+    }
+
+    if (t.kind === 'buyer_offer') {
+      this.worldScene.startNegotiationFocus(t.id, 'talking');
+      openNegotiationModal(
+        t.id,
+        this.session,
+        this.sfx,
+        this.modal,
+        () => this.renderActiveView(),
+        {
+          onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+          onClosed: () => this.worldScene.stopNegotiationFocus(),
+        },
+      );
+      return;
+    }
+
+    if (t.kind === 'neighborhood_owner') {
+      const openNbrModal = () => {
+        this.worldScene.startNegotiationFocus(t.id, 'talking');
+        openNeighborhoodOfferModal(
+          t.id,
+          this.session,
+          this.sfx,
+          this.modal,
+          () => {
+            this.worldScene.stopNegotiationFocus();
+            this.worldScene.teleportPlayerTo('workshop');
+            this.navigate('explore');
+          },
+          {
+            onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+            onClosed: () => this.worldScene.stopNegotiationFocus(),
+            onTestDrive: (veh) => {
+              this.worldScene.stopNegotiationFocus();
+              this.startTestDriveFlow(veh, openNbrModal);
+            },
+          },
+        );
+      };
+      openNbrModal();
+      return;
+    }
+
+    if (t.kind === 'auction_lot') {
+      openAuctionModal(t.id, this.session, this.sfx, this.modal, () => {
+        this.worldScene.teleportPlayerTo('workshop');
+        this.navigate('explore');
+      });
+      return;
+    }
+
+    if (t.kind === 'anchor') {
+      if (t.id === 'parts_counter') {
+        this.navigate('store');
+      } else if (t.id === 'office_desk') {
+        this.navigate('dashboard');
+      } else if (t.id === 'market_booth') {
+        this.navigate('marketplace');
+      } else if (t.id === 'spbu_wash') {
+        this.openSpbuModal();
+      } else if (t.id === 'build_showroom') {
+        this.openBuildShowroomModal();
+      } else if (t.id === 'build_dealer_moto') {
+        this.openBuildBranchDealerModal('dealer_moto');
+      } else if (t.id === 'build_dealer_truck') {
+        this.openBuildBranchDealerModal('dealer_truck');
+      } else if (t.id === 'build_dealer_bus') {
+        this.openBuildBranchDealerModal('dealer_bus');
+      }
+    }
+  }
+
+  private tryEnterTargetVehicle(vehicleId: string): void {
+    this.sfx.play('click');
+    this.joystick.reset();
+    this.worldScene.beginEnterOwnedVehicle(vehicleId, () => {
+      this.lastDrivenVehicleId = vehicleId;
+      triggerHaptic('light');
+      this.sfx.play('repair');
+      this.sfx.startEngineLoop();
+      this.refreshControlLayers();
+      this.refreshInteractButton();
+    });
+  }
+
+  private openSpbuModal(): void {
+    const vehicles = this.session.store.getState().vehicles;
+    if (vehicles.length === 0) {
+      this.session.bus.emit('toast:show', {
+        message: 'Belum ada kendaraan pribadi untuk dirawat di SPBU.',
+        level: 'error',
+      });
+      return;
+    }
+
+    let chosenId =
+      vehicles.find((v) => v.id === this.lastDrivenVehicleId)?.id ??
+      vehicles[0]!.id;
+
+    const renderSpbu = () => {
+      const state = this.session.store.getState();
+      const target = state.vehicles.find((v) => v.id === chosenId) ?? state.vehicles[0]!;
+      chosenId = target.id;
+      const overall = calcOverallCondition(target.cond, target.category);
+      const canWash = state.balance >= 150_000 && target.cond.clean < 100;
+      const canTune =
+        state.balance >= 350_000 &&
+        (target.cond.engine < 100 || target.cond.tires < 100);
+
+      const card = this.modal.open(`
+        <div class="modal-header">
+          <div>
+            <div class="modal-title">SPBU Otomotif — Layanan Cepat</div>
+            <div class="panel-sub">Cuci steam &amp; isi nitrogen cepat di jalan tanpa pulang ke Bengkel.</div>
+          </div>
+          <button type="button" class="modal-close" id="spbu-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+        </div>
+
+        <div>
+          <label class="panel-sub" for="spbu-veh-sel" style="display:block;margin-bottom:5px;">Pilih Unit Anda:</label>
+          <select id="spbu-veh-sel" class="select-control" style="width:100%;">
+            ${state.vehicles
+              .map(
+                (v) =>
+                  `<option value="${v.id}" ${v.id === chosenId ? 'selected' : ''}>${v.name} (${calcOverallCondition(v.cond, v.category)}%)</option>`,
+              )
+              .join('')}
+          </select>
+        </div>
+
+        <div class="kpi-row" style="margin-bottom:0;">
+          <div class="kpi-tile">
+            <div class="kpi-label">Kondisi Saat Ini</div>
+            <div class="kpi-val">${overall}%</div>
+            <div class="kpi-note">Kebersihan ${target.cond.clean}% · Mesin ${target.cond.engine}% · Ban ${target.cond.tires}%</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Saldo Kas</div>
+            <div class="kpi-val text-high">${formatIDR(state.balance)}</div>
+            <div class="kpi-note">${target.location === 'showroom' ? 'Di Showroom' : 'Di Bengkel'}</div>
+          </div>
+        </div>
+
+        <div class="menu-row-2">
+          <button type="button" class="btn btn-info" id="spbu-wash" ${canWash ? '' : 'disabled'}>
+            ${target.cond.clean >= 100 ? 'Sudah Bersih (100%)' : 'Cuci Steam (Rp 150.000)'}
+          </button>
+          <button type="button" class="btn btn-primary" id="spbu-tune" ${canTune ? '' : 'disabled'}>
+            ${target.cond.engine >= 100 && target.cond.tires >= 100 ? 'Mesin & Ban Prima' : 'Nitrogen & Cek (Rp 350.000)'}
+          </button>
+        </div>
+      `);
+
+      card.querySelector('#spbu-close')?.addEventListener('click', () => this.modal.close());
+      card.querySelector<HTMLSelectElement>('#spbu-veh-sel')?.addEventListener('change', (e) => {
+        chosenId = (e.target as HTMLSelectElement).value;
+        renderSpbu();
+      });
+      card.querySelector('#spbu-wash')?.addEventListener('click', () => {
+        if (this.session.workshop.quickSpbuService(chosenId, 'wash')) {
+          this.sfx.play('cash');
+          this.worldScene.triggerWorkshopEffect(chosenId, 'clean');
+          renderSpbu();
+        } else {
+          this.sfx.play('error');
+        }
+      });
+      card.querySelector('#spbu-tune')?.addEventListener('click', () => {
+        if (this.session.workshop.quickSpbuService(chosenId, 'tuneup')) {
+          this.sfx.play('repair');
+          this.worldScene.triggerWorkshopEffect(chosenId, 'repair');
+          renderSpbu();
+        } else {
+          this.sfx.play('error');
+        }
+      });
+    };
+
+    renderSpbu();
+  }
+
+  private openBuildShowroomModal(): void {
+    const state = this.session.store.getState();
+    const hasTier2 = state.upgrades.includes('showroom_2');
+    const targetId = hasTier2 ? 'showroom_3' : 'showroom_2';
+    const cfg = BUSINESS_UPGRADES.find((u) => u.id === targetId);
+    if (!cfg || state.upgrades.includes(targetId)) return;
+
+    const canAfford = state.balance >= cfg.price;
+
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div class="modal-title">${cfg.name}</div>
+        <button type="button" class="modal-close" id="bsr-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+      </div>
+      <p class="panel-sub" style="line-height:1.5;">
+        ${cfg.desc}
+      </p>
+      <div class="kpi-tile" style="padding:12px;">
+        <div class="kpi-label">Biaya Upgrade (${state.showroomName})</div>
+        <div class="kpi-val text-mid">${formatIDR(cfg.price)}</div>
+      </div>
+      <div class="menu-row-2">
+        <button type="button" class="btn" id="bsr-cancel">Nanti Saja</button>
+        <button type="button" class="btn btn-primary" id="bsr-build" ${canAfford ? '' : 'disabled'}>
+          ${canAfford ? (hasTier2 ? 'Upgrade VIP' : 'Bangun Sekarang') : 'Saldo Tidak Cukup'}
+        </button>
+      </div>
+    `);
+
+    card.querySelector('#bsr-close')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#bsr-cancel')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#bsr-build')?.addEventListener('click', () => {
+      if (this.session.progression.buyBusinessUpgrade(targetId)) {
+        triggerHaptic('medium');
+        this.sfx.play('cash');
+        this.modal.close();
+      } else {
+        this.sfx.play('error');
+      }
+    });
+  }
+
+  private openBuildBranchDealerModal(
+    upgradeId: 'dealer_moto' | 'dealer_truck' | 'dealer_bus',
+  ): void {
+    const state = this.session.store.getState();
+    const cfg = BUSINESS_UPGRADES.find((u) => u.id === upgradeId);
+    if (!cfg || state.upgrades.includes(upgradeId)) return;
+
+    const reqLevel = cfg.requiredLevel ?? 1;
+    const levelMet = state.businessLevel >= reqLevel;
+    const canAfford = state.balance >= cfg.price;
+    const btnDisabled = !levelMet || !canAfford;
+    const btnLabel = !levelMet
+      ? `Butuh Bisnis Level ${reqLevel} (Sekarang Lv.${state.businessLevel})`
+      : canAfford
+        ? 'Dirikan Cabang Sekarang'
+        : 'Saldo Tidak Cukup';
+
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div class="modal-title">${cfg.name}</div>
+        <button type="button" class="modal-close" id="bbd-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+      </div>
+      <p class="panel-sub" style="line-height:1.5;">
+        ${cfg.desc}
+      </p>
+      <div class="kpi-tile" style="padding:12px;">
+        <div class="kpi-label">Biaya Pembangunan (Syarat Bisnis Lv.${reqLevel})</div>
+        <div class="kpi-val text-mid">${formatIDR(cfg.price)}</div>
+      </div>
+      <div class="menu-row-2">
+        <button type="button" class="btn" id="bbd-cancel">Nanti Saja</button>
+        <button type="button" class="btn btn-primary" id="bbd-build" ${btnDisabled ? 'disabled' : ''}>
+          ${btnLabel}
+        </button>
+      </div>
+    `);
+
+    card.querySelector('#bbd-close')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#bbd-cancel')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#bbd-build')?.addEventListener('click', () => {
+      if (this.session.progression.buyBusinessUpgrade(upgradeId)) {
+        triggerHaptic('medium');
+        this.sfx.play('cash');
+        this.modal.close();
+      } else {
+        this.sfx.play('error');
+      }
+    });
+  }
+
+  private openSmartphone(): void {
+    if (!this.inGame) return;
+    if (this.currentView !== 'explore') {
+      this.navigate('explore');
+    }
+    this.joystick.reset();
+    this.smartphone.open();
+    this.hud.setActiveState(this.currentView, true);
+  }
+
+  private toggleSmartphone(): void {
+    if (!this.inGame) return;
+    if (this.currentView !== 'explore') {
+      this.openSmartphone();
+      return;
+    }
+    if (this.smartphone.isOpen()) {
+      this.smartphone.close();
+    } else {
+      this.joystick.reset();
+      this.smartphone.open();
+      this.hud.setActiveState(this.currentView, true);
+    }
+  }
+
+  navigate(view: AppView): void {
+    if (!this.inGame) return;
+    if (this.smartphone.isOpen()) {
+      this.smartphone.close();
+    }
+    this.currentView = view;
+    this.hud.setActiveState(view, false);
+    this.hud.refresh();
+    this.ensureValidSelectedVehicle();
+
+    const isExplore = view === 'explore';
+    if (!isExplore && this.worldScene.isDriving()) {
+      this.exitDrivingCleanly();
+    }
+    this.worldScene.setExploreMode(isExplore);
+    if (!isExplore) {
+      this.joystick.reset();
+    }
+    this.refreshControlLayers();
+    if (this.stageEl) {
+      this.stageEl.style.display = isExplore ? 'none' : 'flex';
+    }
+    this.bottomBar.getElement().style.display = isExplore ? 'none' : 'flex';
+
+    this.renderActiveView();
+  }
+
+  private ensureValidSelectedVehicle(): void {
+    const state = this.session.store.getState();
+    if (this.currentView === 'showroom') {
+      const sr = this.session.inventory.getShowroomVehicles();
+      if (!sr.some((v) => v.id === this.workshopState.selectedVehicleId)) {
+        this.workshopState.selectedVehicleId = sr[0]?.id ?? null;
+      }
+      return;
+    }
+
+    if (this.currentView === 'workshop') {
+      if (
+        !state.vehicles.some((v) => v.id === this.workshopState.selectedVehicleId)
+      ) {
+        const first =
+          this.session.inventory.getWorkshopVehicles()[0] ?? state.vehicles[0];
+        this.workshopState.selectedVehicleId = first?.id ?? null;
+        if (first) {
+          this.workshopState.selectedPaintHex = first.color;
+          this.workshopState.selectedFinish = first.finish;
+        }
+      }
+    }
+  }
+
+  private renderActiveView(): void {
+    if (!this.stageEl || this.currentView === 'explore') return;
+
+    const barMode =
+      this.currentView === 'workshop'
+        ? 'workshop'
+        : this.currentView === 'showroom'
+          ? 'showroom'
+          : 'other';
+    this.bottomBar.render(barMode, this.workshopState.selectedVehicleId);
+
+    if (this.currentView === 'dashboard') {
+      renderDashboardView(this.stageEl, this.session, this.sfx, (v) =>
+        this.navigate(v),
+      );
+      return;
+    }
+
+    if (this.currentView === 'finance') {
+      renderFinanceView(
+        this.stageEl,
+        this.session,
+        this.financeFilter,
+        (next) => {
+          this.financeFilter = next;
+          this.renderActiveView();
+        },
+      );
+      return;
+    }
+
+    if (this.currentView === 'marketplace') {
+      renderMarketplaceView(
+        this.stageEl,
+        this.session,
+        this.sfx,
+        this.marketFilter,
+        this.marketSort,
+        {
+          onFilterChange: (f) => {
+            this.marketFilter = f;
+            this.renderActiveView();
+          },
+          onSortChange: (s) => {
+            this.marketSort = s;
+            this.renderActiveView();
+          },
+          onRefreshPaid: () => {
+            if (this.session.marketplace.refreshListingsPaid()) {
+              this.renderActiveView();
+            } else {
+              this.sfx.play('error');
+            }
+          },
+          onInspectVehicle: (id) => {
+            openInspectionModal(
+              id,
+              this.session,
+              this.sfx,
+              this.modal,
+              () => {
+                this.worldScene.teleportPlayerTo('workshop');
+                this.navigate('explore');
+              },
+              () => {},
+              (veh) =>
+                this.startTestDriveFlow(veh, () => this.navigate('marketplace')),
+            );
+          },
+        },
+      );
+      return;
+    }
+
+    if (this.currentView === 'workshop') {
+      renderWorkshopView(
+        this.stageEl,
+        this.session,
+        this.sfx,
+        this.workshopState,
+        {
+          onSelectComponent: (key) => {
+            this.workshopState.selectedComponent = key;
+            if (this.workshopState.selectedVehicleId) {
+              this.worldScene.setVehiclePartsOpen(
+                this.workshopState.selectedVehicleId,
+                {
+                  hood: key === 'engine' || key === 'electrical',
+                  doors: key === 'interior',
+                },
+              );
+            }
+            this.renderActiveView();
+          },
+          onSelectPaint: (hex: string) => {
+            this.workshopState.selectedPaintHex = hex;
+            this.renderActiveView();
+          },
+          onSelectFinish: (fin: PaintFinish) => {
+            this.workshopState.selectedFinish = fin;
+            this.renderActiveView();
+          },
+          onRepairDone: () => {
+            if (this.workshopState.selectedVehicleId) {
+              const comp = this.workshopState.selectedComponent;
+              this.worldScene.triggerWorkshopEffect(
+                this.workshopState.selectedVehicleId,
+                comp === 'paint' ? 'paint' : comp === 'clean' ? 'clean' : 'repair',
+              );
+              triggerHaptic('light');
+            }
+            this.renderActiveView();
+          },
+          onNavigate: (view) => this.navigate(view),
+        },
+      );
+      return;
+    }
+
+    if (this.currentView === 'store') {
+      renderSparepartStoreView(
+        this.stageEl,
+        this.session,
+        this.sfx,
+        this.partsFilter,
+        (next) => {
+          this.partsFilter = next;
+          this.renderActiveView();
+        },
+      );
+      return;
+    }
+
+    if (this.currentView === 'showroom') {
+      renderShowroomView(
+        this.stageEl,
+        this.session,
+        this.sfx,
+        this.workshopState.selectedVehicleId,
+        {
+          onNavigate: (view) => this.navigate(view),
+          onRefresh: () => this.renderActiveView(),
+          onNegotiate: (offerId) => {
+            openNegotiationModal(
+              offerId,
+              this.session,
+              this.sfx,
+              this.modal,
+              () => {
+                this.ensureValidSelectedVehicle();
+                this.renderActiveView();
+              },
+            );
+          },
+        },
+      );
+    }
+  }
+
+  private openSettings(): void {
+    openSettingsModal(
+      this.session,
+      { setQuality: (q) => this.worldSceneOrNull?.setQuality(q) },
+      this.sfx,
+      this.modal,
+      {
+        inGame: this.inGame,
+        storage: this.storage,
+        onLoadedManualSave: () => {
+          if (this.inGame) {
+            this.navigate('explore');
+          } else {
+            void this.enterGame();
+          }
+        },
+        onOpenTutorial: () => {
+          openTutorialModal(this.session, this.sfx, this.modal);
+        },
+        onAfterReset: () => {
+          this.exitDrivingCleanly();
+          if (this.inGame) {
+            this.worldScene.teleportPlayerTo('workshop');
+            this.navigate('explore');
+          } else {
+            void this.showMainMenu();
+          }
+        },
+      },
+    );
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDownBound);
+    this.stopUiSyncLoop();
+    this.stopTestDriveTimer();
+    this.sfx.stopEngineLoop();
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+    }
+    this.toast.dispose();
+  }
+}

@@ -1,0 +1,7 @@
+node_modules
+dist
+android
+.agents
+.aider-desk
+.antislop-pixel
+*.log

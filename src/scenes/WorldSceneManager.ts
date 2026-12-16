@@ -1,0 +1,1965 @@
+import * as THREE from 'three';
+import {
+  SimulatorCamera,
+  type CameraViewMode,
+} from '@/camera/SimulatorCamera';
+import type { GameState, QualityPreset, Vehicle, VehicleCategory } from '@/core/Types';
+import { calcOverallCondition } from '@/economy/ValuationService';
+import { pickDeterministicMarketSeller } from '@/marketplace/MarketplaceService';
+import { clamp, formatIDR } from '@/utils/format';
+import {
+  animateCharacterMotoMount,
+  animateCharacterMotoRide,
+  animateCharacterNegotiation,
+  animateCharacterWalk,
+  createCharacterRig,
+  resetCharacterPose,
+  resolveNpcAppearance,
+  type CharacterAppearance,
+  type CharacterRig,
+  type NpcAnimationMood,
+} from '@/world/CharacterMesh';
+import {
+  DayNightCycle,
+  type DayTimeSnapshot,
+} from '@/world/DayNightCycle';
+import {
+  PLAYER_RADIUS,
+  PlayerController,
+  resolveCircleCollisions,
+} from '@/world/PlayerController';
+import { VehicleDriveController } from '@/world/VehicleDriveController';
+import {
+  buildCompactDealershipWorld,
+  type AABB2D,
+  type BuiltWorldHub,
+} from '@/world/WorldBuilder';
+import { disposeObject3D } from './DisposalUtils';
+import { VehicleMeshFactory, type VehiclePartsRig } from './VehicleMeshFactory';
+
+export type InteractionTarget =
+  | {
+      kind: 'market_vehicle';
+      id: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'workshop_vehicle';
+      id: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'showroom_vehicle';
+      id: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'buyer_offer';
+      id: string;
+      vehicleId: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'neighborhood_owner';
+      id: string;
+      vehicleId: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'auction_lot';
+      id: string;
+      vehicleId: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'anchor';
+      id:
+        | 'parts_counter'
+        | 'office_desk'
+        | 'build_showroom'
+        | 'build_dealer_moto'
+        | 'build_dealer_truck'
+        | 'build_dealer_bus'
+        | 'market_booth'
+        | 'spbu_wash';
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    };
+
+export interface MinimapSnapshot {
+  playerX: number;
+  playerZ: number;
+  playerYaw: number;
+  isDriving: boolean;
+  ownedCars: { x: number; z: number; location: 'workshop' | 'showroom' }[];
+  marketCarsCount: number;
+  offersCount: number;
+}
+
+interface ActiveParticleBurst {
+  group: THREE.Group;
+  age: number;
+  maxAge: number;
+}
+
+interface AmbientTrafficCar {
+  mesh: THREE.Group;
+  waypoints: readonly { x: number; z: number }[];
+  segIdx: number;
+  speed: number;
+}
+
+interface AmbientWalker {
+  rig: CharacterRig;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  t: number;
+  dir: 1 | -1;
+  speed: number;
+}
+
+const NPC_COLORS = [0x3b82f6, 0x10b981, 0xec4899, 0x8b5cf6, 0xeab308];
+
+/**
+ * Runs the walkable & drivable 3D Dealership Hub simulator: player character,
+ * vehicle driving with spinning wheels, test drives, day-night cycle,
+ * animated negotiation NPCs, workshop particles, and staff NPCs.
+ */
+export class WorldSceneManager {
+  private readonly container: HTMLElement;
+  private readonly labelsLayer: HTMLElement;
+  private readonly scene: THREE.Scene;
+  private readonly renderer: THREE.WebGLRenderer;
+  readonly cameraRig: SimulatorCamera;
+  readonly player: PlayerController;
+  readonly drive = new VehicleDriveController();
+  readonly dayNight = new DayNightCycle();
+
+  private hemiLight!: THREE.HemisphereLight;
+  private sunLight!: THREE.DirectionalLight;
+  private readonly headlightSpot: THREE.SpotLight;
+  private readonly headlightTarget = new THREE.Object3D();
+
+  private readonly world: BuiltWorldHub;
+  private readonly meshFactory = new VehicleMeshFactory();
+  private readonly vehiclesGroup = new THREE.Group();
+  private readonly npcsGroup = new THREE.Group();
+  private readonly effectsGroup = new THREE.Group();
+  private readonly ambientGroup = new THREE.Group();
+  private readonly ambientCars: AmbientTrafficCar[] = [];
+  private readonly ambientWalkers: AmbientWalker[] = [];
+
+  private readonly vehicleMeshesById = new Map<string, THREE.Group>();
+  private readonly ownedVehiclesById = new Map<string, Vehicle>();
+  private readonly vehicleOpenStates = new Map<
+    string,
+    { leftDoor: number; rightDoor: number; hood: number }
+  >();
+  private readonly negotiableNpcsById = new Map<string, CharacterRig>();
+  private readonly seenBuyerOfferIds = new Set<string>();
+  private readonly walkingNpcs = new Map<
+    string,
+    { rig: CharacterRig; targetX: number; targetZ: number; faceX: number; faceZ: number }
+  >();
+  private readonly parkedOverrides = new Map<
+    string,
+    { x: number; z: number; ry: number }
+  >();
+  private readonly lastVehicleLocation = new Map<string, string>();
+  private readonly particleBursts: ActiveParticleBurst[] = [];
+
+  private pendingEnter: {
+    vehicleId: string;
+    category: VehicleCategory;
+    elapsed: number;
+    onComplete: (v: Vehicle) => void;
+  } | null = null;
+  private drivenCategory: VehicleCategory | null = null;
+  private interiorInspectVehicleId: string | null = null;
+
+  private testDriveMesh: THREE.Group | null = null;
+  private testDriveReturnPos: { x: number; z: number } | null = null;
+  private isTestDrivingFlag = false;
+
+  private activeNegotiationNpcId: string | null = null;
+  private negotiationMood: NpcAnimationMood = 'talking';
+  private readonly negoCamPos = new THREE.Vector3();
+  private readonly negoCamLook = new THREE.Vector3();
+
+  private readonly dynamicColliders: AABB2D[] = [];
+  private readonly combinedColliders: AABB2D[] = [];
+  private targets: InteractionTarget[] = [];
+  private activeTarget: InteractionTarget | null = null;
+  private onTargetChange: ((target: InteractionTarget | null) => void) | null =
+    null;
+  private onTimeUpdate: ((snapshot: DayTimeSnapshot) => void) | null = null;
+  private lastTimeText = '';
+
+  private readonly labelPool: HTMLDivElement[] = [];
+  private readonly scratchVec = new THREE.Vector3();
+
+  private exploreMode = false;
+  private quality: QualityPreset = 'medium';
+  private paused = false;
+  private rafId: number | null = null;
+  private viewportW = 1;
+  private viewportH = 1;
+  private menuOrbitAngle = 0.65;
+  private readonly clock = new THREE.Clock();
+
+  private readonly resizeObserver: ResizeObserver;
+  private readonly onVisibilityBound: () => void;
+  private readonly onContextLostBound: (e: Event) => void;
+
+  constructor(container: HTMLElement, labelsLayer: HTMLElement) {
+    this.container = container;
+    this.labelsLayer = labelsLayer;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x38bdf8);
+    this.scene.fog = new THREE.FogExp2(0x38bdf8, 0.0058);
+
+    this.viewportW = container.clientWidth || window.innerWidth;
+    this.viewportH = container.clientHeight || window.innerHeight;
+
+    const camera = new THREE.PerspectiveCamera(
+      58,
+      this.viewportW / Math.max(1, this.viewportH),
+      0.1,
+      210,
+    );
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setSize(this.viewportW, this.viewportH);
+    container.appendChild(this.renderer.domElement);
+
+    this.cameraRig = new SimulatorCamera(camera, this.renderer.domElement);
+    this.player = new PlayerController();
+    this.world = buildCompactDealershipWorld();
+
+    this.headlightSpot = new THREE.SpotLight(
+      0xfef3c7,
+      0,
+      26,
+      Math.PI / 5,
+      0.45,
+      1.2,
+    );
+    this.headlightSpot.target = this.headlightTarget;
+
+    this.setupLights();
+    this.scene.add(this.world.root);
+    this.scene.add(this.vehiclesGroup);
+    this.scene.add(this.npcsGroup);
+    this.scene.add(this.effectsGroup);
+    this.scene.add(this.ambientGroup);
+    this.scene.add(this.player.rig.root);
+    this.scene.add(this.headlightSpot);
+    this.scene.add(this.headlightTarget);
+
+    this.buildAmbientLife();
+    this.setQuality('medium');
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.container);
+
+    this.onVisibilityBound = () => {
+      if (document.hidden) this.pause();
+      else this.resume();
+    };
+    document.addEventListener('visibilitychange', this.onVisibilityBound);
+
+    this.onContextLostBound = (e: Event) => {
+      e.preventDefault();
+      this.pause();
+    };
+    this.renderer.domElement.addEventListener(
+      'webglcontextlost',
+      this.onContextLostBound,
+    );
+  }
+
+  private setupLights(): void {
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.15);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
+    this.sunLight.position.set(16, 26, 14);
+    this.scene.add(this.sunLight);
+
+    const fill = new THREE.DirectionalLight(0x93c5fd, 0.4);
+    fill.position.set(-14, 12, -14);
+    this.scene.add(fill);
+  }
+
+  setQuality(preset: QualityPreset): void {
+    this.quality = preset;
+    const dpr = window.devicePixelRatio || 1;
+    if (preset === 'low') {
+      this.renderer.setPixelRatio(1);
+    } else if (preset === 'medium') {
+      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
+    } else {
+      this.renderer.setPixelRatio(Math.min(dpr, 2));
+    }
+  }
+
+  setExploreMode(enabled: boolean): void {
+    this.exploreMode = enabled;
+    const drivingCar = this.isDriving() && this.drivenCategory !== 'moto';
+    this.player.setVisibleMesh(
+      enabled && !drivingCar && this.cameraRig.mode === 'third_person',
+    );
+    if (!enabled) {
+      this.clearFloatingLabels();
+      this.activeTarget = null;
+      this.onTargetChange?.(null);
+    }
+  }
+
+  toggleCameraMode(): CameraViewMode {
+    const mode = this.cameraRig.toggleMode();
+    const drivingCar = this.isDriving() && this.drivenCategory !== 'moto';
+    this.player.setVisibleMesh(
+      this.exploreMode && !drivingCar && mode === 'third_person',
+    );
+    return mode;
+  }
+
+  setOnProximityTargetChange(
+    cb: (target: InteractionTarget | null) => void,
+  ): void {
+    this.onTargetChange = cb;
+  }
+
+  setOnTimeUpdate(cb: (snapshot: DayTimeSnapshot) => void): void {
+    this.onTimeUpdate = cb;
+  }
+
+  resetMorning(): void {
+    this.dayNight.resetMorning();
+    this.lastTimeText = '';
+  }
+
+  isDriving(): boolean {
+    return this.drive.activeVehicleId !== null;
+  }
+
+  isTestDriving(): boolean {
+    return this.isTestDrivingFlag;
+  }
+
+  getDrivenVehicleId(): string | null {
+    return this.drive.activeVehicleId;
+  }
+
+  getDrivenSpeedKmh(): number {
+    if (!this.drive.activeVehicleId) return 0;
+    return Math.round(Math.abs(this.drive.speed) * 4.5);
+  }
+
+  getParkedOverrideIds(): string[] {
+    return Array.from(this.parkedOverrides.keys());
+  }
+
+  recallAllParkedVehicles(state: GameState): number {
+    const count = this.parkedOverrides.size;
+    if (count === 0) return 0;
+    this.parkedOverrides.clear();
+    this.syncWorldState(state);
+    return count;
+  }
+
+  recallVehiclePark(vehicleId: string, state: GameState): boolean {
+    if (!this.parkedOverrides.delete(vehicleId)) return false;
+    this.syncWorldState(state);
+    return true;
+  }
+
+  enterOwnedVehicle(vehicleId: string): Vehicle | null {
+    const v = this.ownedVehiclesById.get(vehicleId);
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    if (!v || !mesh) return null;
+
+    this.interiorInspectVehicleId = null;
+    this.pendingEnter = null;
+    this.vehicleOpenStates.set(vehicleId, { leftDoor: 0, rightDoor: 0, hood: 0 });
+    const rig = mesh.userData.rig as VehiclePartsRig | undefined;
+    if (rig) {
+      rig.targetDoorLeft = 0;
+      rig.targetDoorRight = 0;
+      rig.targetHood = 0;
+    }
+
+    this.drivenCategory = v.category;
+    this.drive.enterVehicle(v, mesh.position.x, mesh.position.z, mesh.rotation.y);
+    this.player.setVisibleMesh(
+      v.category === 'moto' && this.cameraRig.mode === 'third_person',
+    );
+    this.clearFloatingLabels();
+    this.activeTarget = null;
+    this.onTargetChange?.(null);
+    return v;
+  }
+
+  /**
+   * Plays a realistic door-open -> step in -> shut animation for enclosed vehicles,
+   * or a leg-swing mount animation onto the saddle for motorcycles.
+   */
+  beginEnterOwnedVehicle(
+    vehicleId: string,
+    onComplete: (v: Vehicle) => void,
+  ): boolean {
+    if (this.pendingEnter || this.isDriving()) return false;
+    const v = this.ownedVehiclesById.get(vehicleId);
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    if (!v || !mesh) return false;
+
+    this.interiorInspectVehicleId = null;
+    const rig = mesh.userData.rig as VehiclePartsRig | undefined;
+    if (v.category === 'moto') {
+      this.player.setVisibleMesh(true);
+      this.pendingEnter = { vehicleId, category: 'moto', elapsed: 0, onComplete };
+      return true;
+    }
+
+    if (!rig || !rig.hasDoors) {
+      const entered = this.enterOwnedVehicle(vehicleId);
+      if (entered) onComplete(entered);
+      return Boolean(entered);
+    }
+
+    if (v.category === 'bus') {
+      rig.targetDoorLeft = 1;
+    } else {
+      rig.targetDoorRight = 1;
+    }
+    this.pendingEnter = { vehicleId, category: v.category, elapsed: 0, onComplete };
+    return true;
+  }
+
+  getVehicleArticulation(vehicleId: string): {
+    hasDoors: boolean;
+    hasHood: boolean;
+    doorsOpen: boolean;
+    hoodOpen: boolean;
+  } {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!rig) {
+      return { hasDoors: false, hasHood: false, doorsOpen: false, hoodOpen: false };
+    }
+    return {
+      hasDoors: rig.hasDoors,
+      hasHood: rig.hasHood,
+      doorsOpen: rig.targetDoorLeft > 0.5 || rig.targetDoorRight > 0.5,
+      hoodOpen: rig.targetHood > 0.5,
+    };
+  }
+
+  toggleVehicleDoors(vehicleId: string): boolean {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!rig || !rig.hasDoors) return false;
+
+    const next = rig.targetDoorLeft > 0.5 || rig.targetDoorRight > 0.5 ? 0 : 1;
+    rig.targetDoorLeft = rig.leftDoorPivot ? next : 0;
+    rig.targetDoorRight = rig.rightDoorPivot ? next : 0;
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? { leftDoor: 0, rightDoor: 0, hood: 0 };
+    this.vehicleOpenStates.set(vehicleId, {
+      ...prev,
+      leftDoor: rig.targetDoorLeft,
+      rightDoor: rig.targetDoorRight,
+    });
+    return next === 1;
+  }
+
+  toggleVehicleHood(vehicleId: string): boolean {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!rig || !rig.hasHood) return false;
+
+    const next = rig.targetHood > 0.5 ? 0 : 1;
+    rig.targetHood = next;
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? { leftDoor: 0, rightDoor: 0, hood: 0 };
+    this.vehicleOpenStates.set(vehicleId, { ...prev, hood: next });
+    return next === 1;
+  }
+
+  setVehiclePartsOpen(
+    vehicleId: string,
+    opts: { doors?: boolean; hood?: boolean },
+  ): void {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!rig) return;
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? { leftDoor: 0, rightDoor: 0, hood: 0 };
+    if (opts.doors !== undefined && rig.hasDoors) {
+      const val = opts.doors ? 1 : 0;
+      rig.targetDoorLeft = rig.leftDoorPivot ? val : 0;
+      rig.targetDoorRight = rig.rightDoorPivot ? val : 0;
+      prev.leftDoor = rig.targetDoorLeft;
+      prev.rightDoor = rig.targetDoorRight;
+    }
+    if (opts.hood !== undefined && rig.hasHood) {
+      const val = opts.hood ? 1 : 0;
+      rig.targetHood = val;
+      prev.hood = val;
+    }
+    this.vehicleOpenStates.set(vehicleId, prev);
+  }
+
+  isInspectingInterior(): boolean {
+    return this.interiorInspectVehicleId !== null;
+  }
+
+  enterInteriorInspect(vehicleId: string): boolean {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!mesh || !rig) return false;
+
+    this.interiorInspectVehicleId = vehicleId;
+    if (rig.hasDoors) {
+      rig.targetDoorRight = rig.rightDoorPivot ? 1 : 0;
+      rig.targetDoorLeft = rig.leftDoorPivot && !rig.rightDoorPivot ? 1 : 0;
+    }
+    this.cameraRig.yaw = mesh.rotation.y + Math.PI;
+    this.cameraRig.pitch = 0.2;
+    this.player.setVisibleMesh(false);
+    this.clearFloatingLabels();
+    return true;
+  }
+
+  exitInteriorInspect(): void {
+    if (!this.interiorInspectVehicleId) return;
+    const prevId = this.interiorInspectVehicleId;
+    this.interiorInspectVehicleId = null;
+    const mesh = this.vehicleMeshesById.get(prevId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (rig) {
+      rig.targetDoorLeft = 0;
+      rig.targetDoorRight = 0;
+    }
+    this.vehicleOpenStates.set(prevId, {
+      leftDoor: 0,
+      rightDoor: 0,
+      hood: rig?.targetHood ?? 0,
+    });
+    this.player.setVisibleMesh(
+      this.exploreMode && this.cameraRig.mode === 'third_person',
+    );
+  }
+
+  startTestDrive(vehicle: Vehicle): void {
+    this.stopTestDrive();
+    this.testDriveReturnPos = {
+      x: this.player.position.x,
+      z: this.player.position.z,
+    };
+    this.isTestDrivingFlag = true;
+
+    const mesh = this.meshFactory.create(vehicle, false);
+    mesh.position.set(0, 0.04, 4.2);
+    mesh.rotation.y = Math.PI / 2;
+    this.vehiclesGroup.add(mesh);
+    this.testDriveMesh = mesh;
+
+    this.drivenCategory = vehicle.category;
+    this.drive.enterVehicle(vehicle, 0, 4.2, Math.PI / 2);
+    this.player.setVisibleMesh(
+      vehicle.category === 'moto' && this.cameraRig.mode === 'third_person',
+    );
+    this.clearFloatingLabels();
+  }
+
+  stopTestDrive(): void {
+    if (!this.isTestDrivingFlag) return;
+    this.drive.exitVehicle();
+    this.drivenCategory = null;
+    resetCharacterPose(this.player.rig);
+    if (this.testDriveMesh) {
+      this.vehiclesGroup.remove(this.testDriveMesh);
+      disposeObject3D(this.testDriveMesh, this.meshFactory.sharedRegistry);
+      this.testDriveMesh = null;
+    }
+    if (this.testDriveReturnPos) {
+      this.player.position.set(
+        this.testDriveReturnPos.x,
+        0,
+        this.testDriveReturnPos.z,
+      );
+      this.player.rig.root.position.copy(this.player.position);
+      this.testDriveReturnPos = null;
+    }
+    this.isTestDrivingFlag = false;
+    this.headlightSpot.intensity = 0;
+    this.player.setVisibleMesh(
+      this.exploreMode && this.cameraRig.mode === 'third_person',
+    );
+  }
+
+  exitDrivenVehicle(): void {
+    if (this.isTestDrivingFlag) {
+      this.stopTestDrive();
+      return;
+    }
+    const vid = this.drive.activeVehicleId;
+    if (!vid) return;
+    this.drivenCategory = null;
+    resetCharacterPose(this.player.rig);
+
+    const mesh = this.vehicleMeshesById.get(vid);
+    if (mesh) {
+      this.parkedOverrides.set(vid, {
+        x: this.drive.position.x,
+        z: this.drive.position.z,
+        ry: this.drive.heading,
+      });
+      const rig = mesh.userData.rig as VehiclePartsRig | undefined;
+      if (rig && rig.hasDoors) {
+        if (rig.rightDoorPivot) {
+          rig.doorOpenRight = 1.0;
+          rig.targetDoorRight = 0;
+        } else if (rig.leftDoorPivot) {
+          rig.doorOpenLeft = 1.0;
+          rig.targetDoorLeft = 0;
+        }
+      }
+    }
+
+    const { exitX, exitZ } = this.drive.exitVehicle();
+    const safePos = resolveCircleCollisions(
+      exitX,
+      exitZ,
+      PLAYER_RADIUS,
+      this.world.staticColliders,
+      this.world.worldBounds,
+    );
+    this.player.position.set(safePos.x, 0, safePos.z);
+    this.player.rig.root.position.copy(this.player.position);
+    this.player.setVisibleMesh(
+      this.exploreMode && this.cameraRig.mode === 'third_person',
+    );
+    this.headlightSpot.intensity = 0;
+  }
+
+  startNegotiationFocus(npcTargetId: string, mood: NpcAnimationMood = 'talking'): void {
+    this.activeNegotiationNpcId = npcTargetId;
+    this.negotiationMood = mood;
+    const rig = this.negotiableNpcsById.get(npcTargetId);
+    if (rig) {
+      const npcPos = rig.root.position;
+      const fwdX = Math.sin(rig.root.rotation.y);
+      const fwdZ = Math.cos(rig.root.rotation.y);
+      this.negoCamPos.set(
+        npcPos.x + fwdX * 2.4 + 0.9,
+        1.75,
+        npcPos.z + fwdZ * 2.4 + 0.5,
+      );
+      this.negoCamLook.set(npcPos.x, 1.35, npcPos.z);
+    }
+  }
+
+  setNegotiationMood(mood: NpcAnimationMood): void {
+    this.negotiationMood = mood;
+  }
+
+  stopNegotiationFocus(): void {
+    this.activeNegotiationNpcId = null;
+    this.negotiationMood = 'idle';
+  }
+
+  triggerWorkshopEffect(
+    vehicleId: string,
+    kind: 'repair' | 'paint' | 'clean',
+  ): void {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    if (!mesh) return;
+
+    const color =
+      kind === 'paint' ? 0xf59e0b : kind === 'clean' ? 0x38bdf8 : 0xfbbf24;
+    const group = new THREE.Group();
+    const geo = new THREE.DodecahedronGeometry(0.16, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.85,
+    });
+
+    for (let i = 0; i < 10; i++) {
+      const puff = new THREE.Mesh(geo, mat);
+      const angle = (i / 10) * Math.PI * 2;
+      puff.position.set(
+        mesh.position.x + Math.cos(angle) * 1.4,
+        0.7 + (i % 3) * 0.35,
+        mesh.position.z + Math.sin(angle) * 1.4,
+      );
+      puff.userData.vx = Math.cos(angle) * 0.8;
+      puff.userData.vz = Math.sin(angle) * 0.8;
+      group.add(puff);
+    }
+
+    this.effectsGroup.add(group);
+    this.particleBursts.push({ group, age: 0, maxAge: 1.05 });
+  }
+
+  teleportPlayerTo(
+    zone:
+      | 'workshop'
+      | 'showroom'
+      | 'market'
+      | 'parts'
+      | 'neighborhood'
+      | 'auction'
+      | 'dealer_moto'
+      | 'dealer_truck'
+      | 'dealer_bus',
+  ): void {
+    if (this.isDriving()) {
+      this.exitDrivenVehicle();
+    }
+    if (zone === 'workshop') {
+      this.player.position.set(-10.5, 0, -0.5);
+    } else if (zone === 'showroom') {
+      this.player.position.set(14.8, 0, 0.2);
+    } else if (zone === 'market') {
+      this.player.position.set(11.0, 0, 7.6);
+    } else if (zone === 'parts') {
+      this.player.position.set(-16.5, 0, 10.6);
+    } else if (zone === 'neighborhood') {
+      this.player.position.set(40.5, 0, 2.5);
+    } else if (zone === 'dealer_moto') {
+      this.player.position.set(-11.0, 0, 31.8);
+    } else if (zone === 'dealer_truck') {
+      this.player.position.set(-46.5, 0, 31.8);
+    } else if (zone === 'dealer_bus') {
+      this.player.position.set(47.0, 0, 31.8);
+    } else {
+      this.player.position.set(-38.0, 0, 2.5);
+    }
+    this.player.rig.root.position.copy(this.player.position);
+  }
+
+  getMinimapSnapshot(): MinimapSnapshot {
+    const px = this.isDriving()
+      ? this.drive.position.x
+      : this.player.position.x;
+    const pz = this.isDriving()
+      ? this.drive.position.z
+      : this.player.position.z;
+    const yaw = this.isDriving()
+      ? this.drive.heading
+      : this.player.facingYaw;
+
+    const ownedCars: MinimapSnapshot['ownedCars'] = [];
+    for (const [id, v] of this.ownedVehiclesById.entries()) {
+      const m = this.vehicleMeshesById.get(id);
+      if (m && (v.location === 'workshop' || v.location === 'showroom')) {
+        ownedCars.push({
+          x: m.position.x,
+          z: m.position.z,
+          location: v.location,
+        });
+      }
+    }
+
+    return {
+      playerX: px,
+      playerZ: pz,
+      playerYaw: yaw,
+      isDriving: this.isDriving(),
+      ownedCars,
+      marketCarsCount: this.targets.filter((t) => t.kind === 'market_vehicle')
+        .length,
+      offersCount: this.targets.filter((t) => t.kind === 'buyer_offer').length,
+    };
+  }
+
+  private clearGroup(group: THREE.Group): void {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      if (!child) break;
+      group.remove(child);
+      disposeObject3D(child, this.meshFactory.sharedRegistry);
+    }
+  }
+
+  private lastShowroomKey = '';
+
+  syncWorldState(state: GameState): void {
+    const showroomBuilt = state.upgrades.includes('showroom_2');
+    const showroomVip = state.upgrades.includes('showroom_3');
+    const motoBuilt = state.upgrades.includes('dealer_moto');
+    const truckBuilt = state.upgrades.includes('dealer_truck');
+    const busBuilt = state.upgrades.includes('dealer_bus');
+
+    this.world.showroomEmptyLotGroup.visible = !showroomBuilt;
+    this.world.showroomBuiltBuildingGroup.visible = showroomBuilt;
+    this.world.showroomVipGroup.visible = showroomVip;
+    this.world.motoDealerEmptyGroup.visible = !motoBuilt;
+    this.world.motoDealerBuiltGroup.visible = motoBuilt;
+    this.world.truckDealerEmptyGroup.visible = !truckBuilt;
+    this.world.truckDealerBuiltGroup.visible = truckBuilt;
+    this.world.busDealerEmptyGroup.visible = !busBuilt;
+    this.world.busDealerBuiltGroup.visible = busBuilt;
+
+    const signKey = `${state.showroomName}|${showroomVip}`;
+    if (signKey !== this.lastShowroomKey) {
+      this.lastShowroomKey = signKey;
+      this.world.updateShowroomSign(state.showroomName, showroomVip);
+    }
+
+    this.clearGroup(this.vehiclesGroup);
+    this.clearGroup(this.npcsGroup);
+    this.vehicleMeshesById.clear();
+    this.ownedVehiclesById.clear();
+    this.negotiableNpcsById.clear();
+    this.walkingNpcs.clear();
+    this.dynamicColliders.length = 0;
+    this.targets = [];
+
+    const realShadows = this.quality === 'high';
+
+    for (const v of state.vehicles) {
+      const prevLoc = this.lastVehicleLocation.get(v.id);
+      if (prevLoc && prevLoc !== v.location) {
+        this.parkedOverrides.delete(v.id);
+      }
+      this.lastVehicleLocation.set(v.id, v.location);
+    }
+
+    const spawnVehicleAt = (
+      v: Vehicle,
+      x: number,
+      z: number,
+      ry: number,
+      kind: 'market_vehicle' | 'workshop_vehicle' | 'showroom_vehicle',
+      actionText: string,
+      subtitle: string,
+    ) => {
+      const mesh = this.meshFactory.create(v, realShadows);
+      mesh.position.set(x, 0.04, z);
+      mesh.rotation.y = ry;
+      const savedOpen = this.vehicleOpenStates.get(v.id);
+      const rig = mesh.userData.rig as VehiclePartsRig | undefined;
+      if (savedOpen && rig) {
+        rig.targetDoorLeft = savedOpen.leftDoor;
+        rig.doorOpenLeft = savedOpen.leftDoor;
+        rig.targetDoorRight = savedOpen.rightDoor;
+        rig.doorOpenRight = savedOpen.rightDoor;
+        rig.targetHood = savedOpen.hood;
+        rig.hoodOpen = savedOpen.hood;
+        if (rig.leftDoorPivot) rig.leftDoorPivot.rotation.y = -rig.doorOpenLeft * 1.05;
+        if (rig.rightDoorPivot) rig.rightDoorPivot.rotation.y = rig.doorOpenRight * 1.05;
+        if (rig.hoodPivot) rig.hoodPivot.rotation.x = -rig.hoodOpen * 0.92;
+      }
+      this.vehiclesGroup.add(mesh);
+      this.vehicleMeshesById.set(v.id, mesh);
+
+      const halfW = v.category === 'moto' ? 0.55 : v.category === 'bus' ? 1.2 : 1.15;
+      const halfD =
+        v.category === 'moto'
+          ? 1.1
+          : v.category === 'bus'
+            ? 2.85
+            : v.category === 'truck'
+              ? 2.6
+              : 2.1;
+      const rotated = Math.abs(Math.sin(ry)) > 0.6;
+      this.dynamicColliders.push({
+        minX: x - (rotated ? halfD : halfW),
+        maxX: x + (rotated ? halfD : halfW),
+        minZ: z - (rotated ? halfW : halfD),
+        maxZ: z + (rotated ? halfW : halfD),
+      });
+
+      this.targets.push({
+        kind,
+        id: v.id,
+        label: subtitle,
+        actionText,
+        x,
+        z,
+        radius: v.category === 'truck' || v.category === 'bus' ? 4.3 : 3.4,
+      });
+    };
+
+    // 1. Market vehicles + Seller NPCs
+    const marketList = state.marketListings.slice(
+      0,
+      this.world.marketSpots.length,
+    );
+    marketList.forEach((v, idx) => {
+      const spot = this.world.marketSpots[idx];
+      if (!spot) return;
+      spawnVehicleAt(
+        v,
+        spot.x,
+        spot.z,
+        spot.ry,
+        'market_vehicle',
+        `Inspeksi & Nego ${v.name}`,
+        `${v.name} · ${formatIDR(v.askingPrice)}`,
+      );
+
+      const sellerX = spot.x + 1.65;
+      const sellerZ = spot.z + (spot.z < 15 ? 0.9 : -0.9);
+      const sellerName =
+        v.marketNegotiation?.sellerName ??
+        pickDeterministicMarketSeller(v.id).name;
+      const sellerRig = createCharacterRig(
+        resolveNpcAppearance(sellerName, NPC_COLORS[idx % NPC_COLORS.length]!),
+      );
+      sellerRig.root.position.set(sellerX, 0, sellerZ);
+      sellerRig.root.rotation.y = Math.atan2(spot.x - sellerX, spot.z - sellerZ);
+      this.npcsGroup.add(sellerRig.root);
+      this.negotiableNpcsById.set(v.id, sellerRig);
+    });
+
+    // 2. Workshop vehicles
+    const wsList = state.vehicles
+      .filter((v) => v.location === 'workshop')
+      .slice(0, this.world.workshopSpots.length);
+    wsList.forEach((v, idx) => {
+      this.ownedVehiclesById.set(v.id, v);
+      const override = this.parkedOverrides.get(v.id);
+      const spot = override ?? this.world.workshopSpots[idx];
+      if (!spot) return;
+      const overall = calcOverallCondition(v.cond, v.category);
+      const statusTag = overall >= 85 ? 'Siap Pajang' : 'Perlu Servis';
+      spawnVehicleAt(
+        v,
+        spot.x,
+        spot.z,
+        spot.ry,
+        'workshop_vehicle',
+        `Perbaiki ${v.name}`,
+        `${v.name} · ${overall}% (${statusTag})`,
+      );
+    });
+
+    // 3. Showroom vehicles + Specialized Branch Dealerships + Buyer NPCs
+    const srList = state.vehicles.filter((v) => v.location === 'showroom');
+    let mainIdx = 0;
+    let motoIdx = 0;
+    let truckIdx = 0;
+    let busIdx = 0;
+
+    srList.forEach((v, idx) => {
+      const override = this.parkedOverrides.get(v.id);
+      let assignedSpot = override;
+      let entryX = 14.5;
+      let entryZ = 0.8;
+
+      if (!assignedSpot) {
+        if (v.category === 'moto' && motoBuilt && motoIdx < this.world.motoDealerSpots.length) {
+          assignedSpot = this.world.motoDealerSpots[motoIdx++];
+          entryX = -11.0;
+          entryZ = 32.0;
+        } else if (v.category === 'truck' && truckBuilt && truckIdx < this.world.truckDealerSpots.length) {
+          assignedSpot = this.world.truckDealerSpots[truckIdx++];
+          entryX = -46.5;
+          entryZ = 32.0;
+        } else if (v.category === 'bus' && busBuilt && busIdx < this.world.busDealerSpots.length) {
+          assignedSpot = this.world.busDealerSpots[busIdx++];
+          entryX = 47.0;
+          entryZ = 32.0;
+        } else if (mainIdx < this.world.showroomSpots.length) {
+          assignedSpot = this.world.showroomSpots[mainIdx++];
+        }
+      }
+      if (!assignedSpot) return;
+      const spot = assignedSpot;
+
+      this.ownedVehiclesById.set(v.id, v);
+      const offers = state.offers.filter((o) => o.vehicleId === v.id);
+      const statusTag =
+        offers.length > 0
+          ? `${offers.length} Penawar`
+          : v.listed
+            ? 'Dijual'
+            : 'Belum Dipajang';
+      spawnVehicleAt(
+        v,
+        spot.x,
+        spot.z,
+        spot.ry,
+        'showroom_vehicle',
+        `Kelola Harga ${v.name}`,
+        `${v.name} · ${formatIDR(v.askingPrice)} · ${statusTag}`,
+      );
+      offers.forEach((off, oIdx) => {
+        const npcX = spot.x + (oIdx === 0 ? -1.85 : 1.85);
+        const npcZ =
+          spot.z + (spot.z > 25 ? -1.4 : 1.3);
+        const npc: CharacterRig = createCharacterRig(
+          resolveNpcAppearance(
+            off.customerName,
+            NPC_COLORS[(idx + oIdx) % NPC_COLORS.length]!,
+          ),
+        );
+        const isNewBuyer = !this.seenBuyerOfferIds.has(off.id);
+        this.seenBuyerOfferIds.add(off.id);
+
+        if (isNewBuyer) {
+          npc.root.position.set(entryX + (oIdx === 0 ? -1.5 : 1.5), 0, entryZ);
+          this.walkingNpcs.set(off.id, {
+            rig: npc,
+            targetX: npcX,
+            targetZ: npcZ,
+            faceX: spot.x,
+            faceZ: spot.z,
+          });
+        } else {
+          npc.root.position.set(npcX, 0, npcZ);
+          npc.root.rotation.y = Math.atan2(
+            spot.x - npcX,
+            spot.z - npcZ,
+          );
+        }
+
+        this.npcsGroup.add(npc.root);
+        this.negotiableNpcsById.set(off.id, npc);
+
+        this.targets.push({
+          kind: 'buyer_offer',
+          id: off.id,
+          vehicleId: v.id,
+          label: `${off.customerName} (${formatIDR(off.offerPrice)})`,
+          actionText: `Negosiasi: ${off.customerName}`,
+          x: npcX,
+          z: npcZ,
+          radius: 2.9,
+        });
+      });
+    });
+
+    // 4. Static NPCs & Hired Staff
+    const partsClerk = createCharacterRig({
+      gender: 'male',
+      ageGroup: 'adult',
+      shirtColor: 0x2563eb,
+      pantsColor: 0x1e293b,
+      hairStyle: 'short',
+      clothing: 'vest',
+      glasses: true,
+      hatColor: 0x1e293b,
+      accessory: 'watch',
+    });
+    partsClerk.root.position.set(
+      this.world.partsClerkSpot.x,
+      0,
+      this.world.partsClerkSpot.z,
+    );
+    partsClerk.root.rotation.y = this.world.partsClerkSpot.ry;
+    this.npcsGroup.add(partsClerk.root);
+
+    const marketDealer = createCharacterRig({
+      gender: 'male',
+      ageGroup: 'senior',
+      shirtColor: 0x059669,
+      pantsColor: 0x0f172a,
+      hairStyle: 'bald_sides',
+      hairColor: 0xcbd5e1,
+      clothing: 'suit',
+      tieColor: 0xf59e0b,
+      glasses: true,
+      beard: true,
+      accessory: 'briefcase',
+      hatColor: null,
+    });
+    marketDealer.root.position.set(
+      this.world.marketDealerSpot.x,
+      0,
+      this.world.marketDealerSpot.z,
+    );
+    marketDealer.root.rotation.y = this.world.marketDealerSpot.ry;
+    this.npcsGroup.add(marketDealer.root);
+
+    const spbuClerk = createCharacterRig({
+      gender: 'female',
+      ageGroup: 'young',
+      shirtColor: 0x10b981,
+      pantsColor: 0x1e293b,
+      hairStyle: 'hijab',
+      hairColor: 0x064e3b,
+      clothing: 'casual',
+      hatColor: null,
+      accessory: 'watch',
+    });
+    spbuClerk.root.position.set(
+      this.world.spbuClerkSpot.x,
+      0,
+      this.world.spbuClerkSpot.z,
+    );
+    spbuClerk.root.rotation.y = this.world.spbuClerkSpot.ry;
+    this.npcsGroup.add(spbuClerk.root);
+
+    if (state.staff.includes('staff_mechanic')) {
+      const mech = createCharacterRig({
+        gender: 'male',
+        ageGroup: 'adult',
+        shirtColor: 0xea580c,
+        pantsColor: 0x1e293b,
+        hairStyle: 'short',
+        clothing: 'mechanic_overall',
+        beard: true,
+        hatColor: 0x1e293b,
+        accessory: 'wrench',
+      });
+      mech.root.position.set(
+        this.world.mechanicStaffSpot.x,
+        0,
+        this.world.mechanicStaffSpot.z,
+      );
+      mech.root.rotation.y = this.world.mechanicStaffSpot.ry;
+      this.npcsGroup.add(mech.root);
+    }
+
+    if (state.staff.includes('staff_sales')) {
+      const sales = createCharacterRig({
+        gender: 'female',
+        ageGroup: 'young',
+        shirtColor: 0xec4899,
+        pantsColor: 0x0f172a,
+        hairStyle: 'ponytail',
+        hairColor: 0x3b2314,
+        clothing: 'suit',
+        tieColor: 0xfef3c7,
+        accessory: 'headset',
+        hatColor: null,
+      });
+      sales.root.position.set(
+        this.world.salesStaffSpot.x,
+        0,
+        this.world.salesStaffSpot.z,
+      );
+      sales.root.rotation.y = this.world.salesStaffSpot.ry;
+      this.npcsGroup.add(sales.root);
+    }
+
+    // 5. Residential Neighborhood parked cars + Homeowners
+    const nbrList = state.neighborhoodListings.slice(
+      0,
+      this.world.neighborhoodCarSpots.length,
+    );
+    nbrList.forEach((item) => {
+      const spot =
+        this.world.neighborhoodCarSpots[item.houseIndex] ??
+        this.world.neighborhoodCarSpots[0];
+      if (!spot) return;
+
+      const mesh = this.meshFactory.create(item.vehicle, realShadows);
+      mesh.position.set(spot.x, 0.04, spot.z);
+      mesh.rotation.y = spot.ry;
+      this.vehiclesGroup.add(mesh);
+      this.vehicleMeshesById.set(item.vehicle.id, mesh);
+
+      this.dynamicColliders.push({
+        minX: spot.x - 1.15,
+        maxX: spot.x + 1.15,
+        minZ: spot.z - 2.1,
+        maxZ: spot.z + 2.1,
+      });
+
+      const ownerX = spot.x - 1.85;
+      const ownerZ = spot.z + (spot.z < 0 ? 1.0 : -1.0);
+      const ownerRig = createCharacterRig(
+        resolveNpcAppearance(item.ownerName, 0x0d9488),
+      );
+      ownerRig.root.position.set(ownerX, 0, ownerZ);
+      ownerRig.root.rotation.y = Math.atan2(spot.x - ownerX, spot.z - ownerZ);
+      this.npcsGroup.add(ownerRig.root);
+      this.negotiableNpcsById.set(item.id, ownerRig);
+
+      this.targets.push({
+        kind: 'neighborhood_owner',
+        id: item.id,
+        vehicleId: item.vehicle.id,
+        label: `Rumah ${item.ownerName}: ${item.vehicle.name} (${formatIDR(item.askingPrice)})`,
+        actionText: `Tawar Mobil ${item.ownerName}`,
+        x: (spot.x + ownerX) / 2,
+        z: (spot.z + ownerZ) / 2,
+        radius: 4.2,
+      });
+    });
+
+    // 6. Seized-Asset Auction Yard
+    const aucList = state.auctionLots
+      .filter((a) => !a.sold)
+      .slice(0, this.world.auctionCarSpots.length);
+    aucList.forEach((lot, idx) => {
+      const spot = this.world.auctionCarSpots[idx];
+      if (!spot) return;
+      const mesh = this.meshFactory.create(lot.vehicle, realShadows);
+      mesh.position.set(spot.x, 0.3, spot.z);
+      mesh.rotation.y = spot.ry;
+      this.vehiclesGroup.add(mesh);
+      this.vehicleMeshesById.set(lot.vehicle.id, mesh);
+
+      this.dynamicColliders.push({
+        minX: spot.x - 1.4,
+        maxX: spot.x + 1.4,
+        minZ: spot.z - 2.2,
+        maxZ: spot.z + 2.2,
+      });
+
+      this.targets.push({
+        kind: 'auction_lot',
+        id: lot.id,
+        vehicleId: lot.vehicle.id,
+        label: `LELANG SITAAN: ${lot.vehicle.name} (${formatIDR(lot.currentBid)})`,
+        actionText: `Ikut Lelang ${lot.vehicle.name}`,
+        x: spot.x,
+        z: spot.z,
+        radius: 4.5,
+      });
+    });
+
+    const auctioneer = createCharacterRig({
+      gender: 'male',
+      ageGroup: 'senior',
+      shirtColor: 0x7f1d1d,
+      pantsColor: 0x0f172a,
+      hairStyle: 'short',
+      hairColor: 0xe2e8f0,
+      clothing: 'suit',
+      tieColor: 0xfbbf24,
+      glasses: true,
+      beard: true,
+      hatColor: 0x0f172a,
+      accessory: 'briefcase',
+    });
+    auctioneer.root.position.set(
+      this.world.auctioneerSpot.x,
+      0.45,
+      this.world.auctioneerSpot.z,
+    );
+    auctioneer.root.rotation.y = this.world.auctioneerSpot.ry;
+    this.npcsGroup.add(auctioneer.root);
+
+    // 7. World anchors
+    for (const anchor of this.world.anchors) {
+      if (anchor.id === 'build_showroom' && showroomVip) continue;
+      if (anchor.id === 'build_dealer_moto' && motoBuilt) continue;
+      if (anchor.id === 'build_dealer_truck' && truckBuilt) continue;
+      if (anchor.id === 'build_dealer_bus' && busBuilt) continue;
+
+      let label = anchor.label;
+      let actionText = '';
+      if (anchor.id === 'parts_counter') {
+        actionText = 'Buka Toko Sparepart';
+      } else if (anchor.id === 'office_desk') {
+        actionText = 'Buka Kantor & Keuangan';
+      } else if (anchor.id === 'market_booth') {
+        actionText = 'Buka Daftar Bursa Pasar';
+      } else if (anchor.id === 'spbu_wash') {
+        actionText = 'SPBU Cuci & Cek Cepat';
+      } else if (anchor.id === 'build_dealer_moto') {
+        label = state.businessLevel >= 2 ? 'Lahan Dealer Motor (Siap Bangun)' : 'Lahan Dealer Motor (Butuh Lv.2)';
+        actionText = 'Dirikan Dealer Motor';
+      } else if (anchor.id === 'build_dealer_truck') {
+        label = state.businessLevel >= 3 ? 'Lahan Dealer Truk (Siap Bangun)' : 'Lahan Dealer Truk (Butuh Lv.3)';
+        actionText = 'Dirikan Dealer Truk';
+      } else if (anchor.id === 'build_dealer_bus') {
+        label = state.businessLevel >= 4 ? 'Lahan Dealer Bus (Siap Bangun)' : 'Lahan Dealer Bus (Butuh Lv.4)';
+        actionText = 'Dirikan Dealer Bus';
+      } else {
+        label = showroomBuilt ? 'Papan Upgrade Showroom VIP' : anchor.label;
+        actionText = showroomBuilt ? 'Upgrade Showroom VIP' : 'Dirikan Gedung Showroom';
+      }
+
+      this.targets.push({
+        kind: 'anchor',
+        id: anchor.id,
+        label,
+        actionText,
+        x: anchor.x,
+        z: anchor.z,
+        radius: anchor.radius,
+      });
+    }
+
+    this.combinedColliders.length = 0;
+    this.combinedColliders.push(
+      ...this.world.staticColliders,
+      ...this.dynamicColliders,
+    );
+  }
+
+  private evaluateProximity(): void {
+    const px = this.player.position.x;
+    const pz = this.player.position.z;
+    let best: InteractionTarget | null = null;
+    let bestDistSq = Infinity;
+
+    for (const t of this.targets) {
+      const dx = px - t.x;
+      const dz = pz - t.z;
+      const distSq = dx * dx + dz * dz;
+      const priorityBias = t.kind === 'buyer_offer' ? 0.65 : 1.0;
+      if (distSq <= t.radius * t.radius && distSq * priorityBias < bestDistSq) {
+        bestDistSq = distSq * priorityBias;
+        best = t;
+      }
+    }
+
+    const prevKey = this.activeTarget
+      ? `${this.activeTarget.kind}:${this.activeTarget.id}`
+      : '';
+    const nextKey = best ? `${best.kind}:${best.id}` : '';
+    if (prevKey !== nextKey) {
+      this.activeTarget = best;
+      this.onTargetChange?.(best);
+    }
+  }
+
+  private clearFloatingLabels(): void {
+    for (const el of this.labelPool) {
+      el.style.display = 'none';
+    }
+  }
+
+  private updateFloatingLabels(): void {
+    if (!this.exploreMode || this.isDriving() || this.activeNegotiationNpcId) {
+      this.clearFloatingLabels();
+      return;
+    }
+
+    const px = this.player.position.x;
+    const pz = this.player.position.z;
+    const nearby: { target: InteractionTarget; distSq: number }[] = [];
+
+    for (const t of this.targets) {
+      const distSq = (px - t.x) ** 2 + (pz - t.z) ** 2;
+      if (distSq <= 170) {
+        nearby.push({ target: t, distSq });
+      }
+    }
+    nearby.sort((a, b) => a.distSq - b.distSq);
+    const maxLabels = Math.min(4, nearby.length);
+
+    while (this.labelPool.length < maxLabels) {
+      const el = document.createElement('div');
+      el.className = 'world-label';
+      this.labelsLayer.appendChild(el);
+      this.labelPool.push(el);
+    }
+
+    for (let i = 0; i < this.labelPool.length; i++) {
+      const el = this.labelPool[i]!;
+      const item = nearby[i];
+      if (!item) {
+        el.style.display = 'none';
+        continue;
+      }
+
+      const yOffset =
+        item.target.kind === 'buyer_offer' ||
+        item.target.kind === 'neighborhood_owner' ||
+        item.target.kind === 'anchor'
+          ? 2.15
+          : 2.3;
+      this.scratchVec
+        .set(item.target.x, yOffset, item.target.z)
+        .project(this.cameraRig.camera);
+
+      if (this.scratchVec.z > 1) {
+        el.style.display = 'none';
+        continue;
+      }
+
+      const sx = (this.scratchVec.x * 0.5 + 0.5) * this.viewportW;
+      const sy = (-this.scratchVec.y * 0.5 + 0.5) * this.viewportH;
+      const isActive =
+        this.activeTarget?.kind === item.target.kind &&
+        this.activeTarget?.id === item.target.id;
+
+      el.style.display = 'block';
+      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      el.classList.toggle('active', isActive);
+      el.textContent = item.target.label;
+    }
+  }
+
+  private buildAmbientLife(): void {
+    const makeSynthCar = (id: string, type: Vehicle['type'], color: string): Vehicle => ({
+      id,
+      type,
+      category: 'car',
+      label: 'Traffic',
+      brand: 'City',
+      name: id,
+      year: 2021,
+      mileage: 30000,
+      baseValue: 100_000_000,
+      color,
+      finish: 'gloss',
+      cond: { engine: 95, tires: 95, body: 95, paint: 95, clean: 95 },
+      inspectedComponents: ['engine'],
+      location: 'market',
+      purchasePrice: 0,
+      invested: 0,
+      askingPrice: 100_000_000,
+      listed: false,
+    });
+
+    const carConfigs: {
+      v: Vehicle;
+      waypoints: readonly { x: number; z: number }[];
+      speed: number;
+    }[] = [
+      {
+        v: makeSynthCar('amb_taxi', 'sedan', '#f59e0b'),
+        waypoints: [
+          { x: -24.8, z: -24.6 },
+          { x: 26.4, z: -24.6 },
+          { x: 26.4, z: 26.1 },
+          { x: -24.8, z: 26.1 },
+        ],
+        speed: 7.4,
+      },
+      {
+        v: makeSynthCar('amb_blue', 'hatchback', '#3b82f6'),
+        waypoints: [
+          { x: 29.5, z: 28.9 },
+          { x: 29.5, z: -27.4 },
+          { x: -28.0, z: -27.4 },
+          { x: -28.0, z: 28.9 },
+        ],
+        speed: 8.2,
+      },
+      {
+        v: makeSynthCar('amb_silver', 'pickup', '#cbd5e1'),
+        waypoints: [
+          { x: -54.0, z: 5.7 },
+          { x: 29.5, z: 5.7 },
+          { x: 29.5, z: 28.9 },
+          { x: -28.0, z: 28.9 },
+          { x: -28.0, z: 5.7 },
+        ],
+        speed: 6.8,
+      },
+    ];
+
+    for (const cfg of carConfigs) {
+      const mesh = this.meshFactory.create(cfg.v, false);
+      const start = cfg.waypoints[0]!;
+      mesh.position.set(start.x, 0.04, start.z);
+      this.ambientGroup.add(mesh);
+      this.ambientCars.push({
+        mesh,
+        waypoints: cfg.waypoints,
+        segIdx: 0,
+        speed: cfg.speed,
+      });
+    }
+
+    const walkerPaths: {
+      appearance: CharacterAppearance;
+      x1: number;
+      z1: number;
+      x2: number;
+      z2: number;
+      speed: number;
+    }[] = [
+      {
+        appearance: {
+          gender: 'male',
+          ageGroup: 'young',
+          shirtColor: 0x0ea5e9,
+          clothing: 'jacket',
+          hairStyle: 'short',
+          accessory: 'backpack',
+          hatColor: null,
+        },
+        x1: -20, z1: 0.35, x2: 20, z2: 0.35, speed: 1.45,
+      },
+      {
+        appearance: {
+          gender: 'female',
+          ageGroup: 'adult',
+          shirtColor: 0xf43f5e,
+          clothing: 'dress_skirt',
+          hairStyle: 'hijab',
+          hairColor: 0xfde68a,
+          accessory: 'watch',
+          hatColor: null,
+        },
+        x1: 18, z1: 8.05, x2: -18, z2: 8.05, speed: 1.35,
+      },
+      {
+        appearance: {
+          gender: 'male',
+          ageGroup: 'senior',
+          shirtColor: 0x10b981,
+          clothing: 'vest',
+          hairStyle: 'bald_sides',
+          hairColor: 0xcbd5e1,
+          glasses: true,
+          beard: true,
+          hatColor: null,
+        },
+        x1: 32.5, z1: -18, x2: 32.5, z2: 18, speed: 1.3,
+      },
+      {
+        appearance: {
+          gender: 'female',
+          ageGroup: 'young',
+          shirtColor: 0xa855f7,
+          clothing: 'casual',
+          hairStyle: 'ponytail',
+          hairColor: 0x3b2314,
+          glasses: true,
+          accessory: 'backpack',
+          hatColor: null,
+        },
+        x1: -14, z1: -33.2, x2: 16, z2: -33.2, speed: 1.25,
+      },
+    ];
+
+    for (const wp of walkerPaths) {
+      const rig = createCharacterRig(wp.appearance);
+      rig.root.position.set(wp.x1, 0, wp.z1);
+      this.ambientGroup.add(rig.root);
+      this.ambientWalkers.push({
+        rig,
+        x1: wp.x1,
+        z1: wp.z1,
+        x2: wp.x2,
+        z2: wp.z2,
+        t: Math.random(),
+        dir: 1,
+        speed: wp.speed,
+      });
+    }
+  }
+
+  private stepAmbientLife(dt: number, elapsed: number): void {
+    const actorX = this.isDriving() ? this.drive.position.x : this.player.position.x;
+    const actorZ = this.isDriving() ? this.drive.position.z : this.player.position.z;
+
+    for (const car of this.ambientCars) {
+      const nextIdx = (car.segIdx + 1) % car.waypoints.length;
+      const target = car.waypoints[nextIdx]!;
+      const dx = target.x - car.mesh.position.x;
+      const dz = target.z - car.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+
+      const playerDist = Math.hypot(
+        actorX - car.mesh.position.x,
+        actorZ - car.mesh.position.z,
+      );
+      if (playerDist < 4.2) continue;
+
+      if (dist <= 0.4) {
+        car.segIdx = nextIdx;
+        continue;
+      }
+
+      const step = Math.min(dist, car.speed * dt);
+      car.mesh.position.x += (dx / dist) * step;
+      car.mesh.position.z += (dz / dist) * step;
+      car.mesh.rotation.y = Math.atan2(dx, dz);
+
+      for (const child of car.mesh.children) {
+        if (child.name === 'wheel_mesh') {
+          child.rotation.x += car.speed * dt * 2.2;
+        }
+      }
+    }
+
+    for (const w of this.ambientWalkers) {
+      const totalLen = Math.max(1, Math.hypot(w.x2 - w.x1, w.z2 - w.z1));
+      w.t += (w.dir * w.speed * dt) / totalLen;
+      if (w.t >= 1) {
+        w.t = 1;
+        w.dir = -1;
+      } else if (w.t <= 0) {
+        w.t = 0;
+        w.dir = 1;
+      }
+      const nx = w.x1 + (w.x2 - w.x1) * w.t;
+      const nz = w.z1 + (w.z2 - w.z1) * w.t;
+      w.rig.root.position.set(nx, 0, nz);
+      const yawDx = (w.x2 - w.x1) * w.dir;
+      const yawDz = (w.z2 - w.z1) * w.dir;
+      w.rig.root.rotation.y = Math.atan2(yawDx, yawDz);
+      animateCharacterWalk(w.rig, 0.78, elapsed);
+    }
+  }
+
+  private stepVehicleArticulation(dt: number): void {
+    const factor = 1 - Math.exp(-dt * 9.5);
+    const updateMeshRig = (mesh: THREE.Group) => {
+      const rig = mesh.userData.rig as VehiclePartsRig | undefined;
+      if (!rig) return;
+      if (rig.leftDoorPivot) {
+        rig.doorOpenLeft += (rig.targetDoorLeft - rig.doorOpenLeft) * factor;
+        rig.leftDoorPivot.rotation.y = -rig.doorOpenLeft * 1.05;
+      }
+      if (rig.rightDoorPivot) {
+        rig.doorOpenRight += (rig.targetDoorRight - rig.doorOpenRight) * factor;
+        rig.rightDoorPivot.rotation.y = rig.doorOpenRight * 1.05;
+      }
+      if (rig.hoodPivot) {
+        rig.hoodOpen += (rig.targetHood - rig.hoodOpen) * factor;
+        rig.hoodPivot.rotation.x = -rig.hoodOpen * 0.92;
+      }
+    };
+
+    for (const mesh of this.vehicleMeshesById.values()) {
+      updateMeshRig(mesh);
+    }
+    if (this.testDriveMesh) {
+      updateMeshRig(this.testDriveMesh);
+    }
+  }
+
+  private stepParticles(dt: number): void {
+    for (let i = this.particleBursts.length - 1; i >= 0; i--) {
+      const burst = this.particleBursts[i]!;
+      burst.age += dt;
+      if (burst.age >= burst.maxAge) {
+        this.effectsGroup.remove(burst.group);
+        disposeObject3D(burst.group);
+        this.particleBursts.splice(i, 1);
+        continue;
+      }
+      const progress = burst.age / burst.maxAge;
+      for (const child of burst.group.children) {
+        const vx = Number(child.userData.vx) || 0;
+        const vz = Number(child.userData.vz) || 0;
+        child.position.x += vx * dt;
+        child.position.y += dt * 1.1;
+        child.position.z += vz * dt;
+        const s = 1 - progress * 0.7;
+        child.scale.set(s, s, s);
+      }
+    }
+  }
+
+  resize(): void {
+    this.viewportW = this.container.clientWidth || window.innerWidth;
+    this.viewportH = this.container.clientHeight || window.innerHeight;
+    this.cameraRig.camera.aspect = this.viewportW / Math.max(1, this.viewportH);
+    this.cameraRig.camera.updateProjectionMatrix();
+    this.renderer.setSize(this.viewportW, this.viewportH);
+  }
+
+  start(): void {
+    if (this.rafId !== null) return;
+    this.paused = false;
+    this.clock.getDelta();
+
+    const tick = () => {
+      if (this.paused) return;
+      this.rafId = requestAnimationFrame(tick);
+      const dt = Math.min(this.clock.getDelta(), 0.05);
+      const elapsed = this.clock.elapsedTime;
+
+      const snap = this.dayNight.step(
+        dt,
+        this.scene,
+        this.sunLight,
+        this.hemiLight,
+        this.world.nightLampMats,
+        this.isDriving() ? this.headlightSpot : undefined,
+      );
+
+      if (snap.formattedTime !== this.lastTimeText) {
+        this.lastTimeText = snap.formattedTime;
+        this.onTimeUpdate?.(snap);
+      }
+
+      this.stepParticles(dt);
+      this.stepVehicleArticulation(dt);
+      this.stepAmbientLife(dt, elapsed);
+
+      // Step walk-in buyers toward their showroom cars
+      for (const [id, walk] of this.walkingNpcs.entries()) {
+        const dx = walk.targetX - walk.rig.root.position.x;
+        const dz = walk.targetZ - walk.rig.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.12) {
+          walk.rig.root.position.set(walk.targetX, 0, walk.targetZ);
+          walk.rig.root.rotation.y = Math.atan2(
+            walk.faceX - walk.targetX,
+            walk.faceZ - walk.targetZ,
+          );
+          animateCharacterWalk(walk.rig, 0, elapsed);
+          this.walkingNpcs.delete(id);
+        } else {
+          const stepDist = Math.min(dist, 2.4 * dt);
+          walk.rig.root.position.x += (dx / dist) * stepDist;
+          walk.rig.root.position.z += (dz / dist) * stepDist;
+          walk.rig.root.rotation.y = Math.atan2(dx, dz);
+          animateCharacterWalk(walk.rig, 0.85, elapsed);
+        }
+      }
+
+      // Animate negotiable NPCs (idle or active talking/happy/annoyed during negotiation!)
+      for (const [npcId, rig] of this.negotiableNpcsById.entries()) {
+        if (this.walkingNpcs.has(npcId)) continue;
+        const mood: NpcAnimationMood =
+          this.activeNegotiationNpcId === npcId ? this.negotiationMood : 'idle';
+        animateCharacterNegotiation(rig, mood, elapsed);
+      }
+
+      if (this.exploreMode) {
+        const drivenId = this.drive.activeVehicleId;
+        if (this.pendingEnter) {
+          this.pendingEnter.elapsed += dt;
+          const mesh = this.vehicleMeshesById.get(this.pendingEnter.vehicleId);
+          const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+          if (mesh && rig) {
+            const cosH = Math.cos(mesh.rotation.y);
+            const sinH = Math.sin(mesh.rotation.y);
+
+            if (this.pendingEnter.category === 'moto') {
+              const sideX = mesh.position.x + cosH * 0.65;
+              const sideZ = mesh.position.z - sinH * 0.65;
+              const saddleY = Math.max(0.18, rig.motoSaddleY - 0.56);
+
+              if (this.pendingEnter.elapsed < 0.24) {
+                this.player.position.lerp(
+                  this.scratchVec.set(sideX, 0, sideZ),
+                  1 - Math.exp(-dt * 10),
+                );
+                this.player.rig.root.position.copy(this.player.position);
+                this.player.rig.root.rotation.y = mesh.rotation.y;
+                animateCharacterWalk(this.player.rig, 0.85, elapsed);
+              } else {
+                const mountT = clamp((this.pendingEnter.elapsed - 0.24) / 0.3, 0, 1);
+                this.player.rig.root.position.set(
+                  sideX + (mesh.position.x - sinH * 0.22 - sideX) * mountT,
+                  saddleY * mountT,
+                  sideZ + (mesh.position.z - cosH * 0.22 - sideZ) * mountT,
+                );
+                this.player.rig.root.rotation.y = mesh.rotation.y;
+                animateCharacterMotoMount(this.player.rig, mountT);
+              }
+              this.cameraRig.step(dt, this.player.rig.root.position);
+            } else {
+              const lx = rig.cockpitViewOffset.x;
+              const ly = rig.cockpitViewOffset.y;
+              const lz = rig.cockpitViewOffset.z;
+              const seatX = mesh.position.x + lx * cosH + lz * sinH;
+              const seatZ = mesh.position.z - lx * sinH + lz * cosH;
+
+              if (this.pendingEnter.elapsed < 0.28) {
+                this.player.position.lerp(
+                  this.scratchVec.set(seatX, 0, seatZ),
+                  1 - Math.exp(-dt * 9),
+                );
+                this.player.rig.root.position.copy(this.player.position);
+                animateCharacterWalk(this.player.rig, 0.8, elapsed);
+              } else {
+                rig.targetDoorLeft = 0;
+                rig.targetDoorRight = 0;
+                this.player.setVisibleMesh(false);
+              }
+              this.cameraRig.camera.position.lerp(
+                this.scratchVec.set(seatX - cosH * 1.4, ly + 0.55, seatZ + sinH * 1.4),
+                1 - Math.exp(-dt * 8),
+              );
+              this.cameraRig.camera.lookAt(seatX, ly - 0.1, seatZ);
+            }
+          }
+
+          if (this.pendingEnter.elapsed >= 0.54) {
+            const job = this.pendingEnter;
+            this.pendingEnter = null;
+            const entered = this.enterOwnedVehicle(job.vehicleId);
+            if (entered) job.onComplete(entered);
+          }
+        } else if (drivenId) {
+          this.drive.step(
+            dt,
+            this.world.staticColliders,
+            this.world.worldBounds,
+          );
+          const mesh = this.isTestDrivingFlag
+            ? this.testDriveMesh
+            : this.vehicleMeshesById.get(drivenId);
+          const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+          const speedRatio = clamp(
+            Math.abs(this.drive.speed) / Math.max(1, this.drive.maxSpeed),
+            0,
+            1,
+          );
+          if (mesh) {
+            mesh.position.copy(this.drive.position);
+            mesh.rotation.y = this.drive.heading;
+            for (const child of mesh.children) {
+              if (child.name === 'wheel_mesh') {
+                child.rotation.x += this.drive.speed * dt * 2.4;
+              }
+            }
+          }
+          if (rig) {
+            if (rig.speedNeedlePivot) {
+              rig.speedNeedlePivot.rotation.z = -1.9 + speedRatio * 3.8;
+            }
+            if (rig.steerWheelPivot) {
+              rig.steerWheelPivot.rotation.z = this.drive.currentSteer * 1.15;
+            }
+            if (rig.motoHandlePivot) {
+              rig.motoHandlePivot.rotation.y = -this.drive.currentSteer * 0.32;
+            }
+          }
+          if (this.drivenCategory === 'moto' && rig) {
+            const sinH = Math.sin(this.drive.heading);
+            const cosH = Math.cos(this.drive.heading);
+            const saddleY = Math.max(0.18, rig.motoSaddleY - 0.56);
+            this.player.rig.root.position.set(
+              this.drive.position.x - sinH * 0.22,
+              saddleY,
+              this.drive.position.z - cosH * 0.22,
+            );
+            this.player.rig.root.rotation.y = this.drive.heading;
+            animateCharacterMotoRide(this.player.rig, this.drive.currentSteer);
+          }
+          const fwdX = Math.sin(this.drive.heading);
+          const fwdZ = Math.cos(this.drive.heading);
+          this.headlightSpot.position.set(
+            this.drive.position.x + fwdX * 1.9,
+            0.95,
+            this.drive.position.z + fwdZ * 1.9,
+          );
+          this.headlightTarget.position.set(
+            this.drive.position.x + fwdX * 14,
+            0.2,
+            this.drive.position.z + fwdZ * 14,
+          );
+          this.cameraRig.stepDriving(
+            dt,
+            this.drive.position,
+            this.drive.heading,
+            rig?.cockpitViewOffset,
+          );
+        } else if (this.interiorInspectVehicleId) {
+          const mesh = this.vehicleMeshesById.get(this.interiorInspectVehicleId);
+          const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+          if (!mesh || !rig) {
+            this.exitInteriorInspect();
+          } else {
+            const cosH = Math.cos(mesh.rotation.y);
+            const sinH = Math.sin(mesh.rotation.y);
+            const lx = rig.cockpitViewOffset.x;
+            const ly = rig.cockpitViewOffset.y;
+            const lz = rig.cockpitViewOffset.z;
+            const wx = mesh.position.x + lx * cosH + lz * sinH;
+            const wz = mesh.position.z - lx * sinH + lz * cosH;
+            const camFwdX = -Math.sin(this.cameraRig.yaw);
+            const camFwdZ = -Math.cos(this.cameraRig.yaw);
+            this.cameraRig.camera.position.lerp(
+              this.scratchVec.set(wx, mesh.position.y + ly, wz),
+              1 - Math.exp(-dt * 12),
+            );
+            this.cameraRig.camera.lookAt(
+              wx + camFwdX * 3.5,
+              mesh.position.y + ly - 0.35 - Math.sin(this.cameraRig.pitch) * 2.5,
+              wz + camFwdZ * 3.5,
+            );
+          }
+        } else if (this.activeNegotiationNpcId) {
+          this.cameraRig.camera.position.lerp(
+            this.negoCamPos,
+            1 - Math.exp(-dt * 8),
+          );
+          this.cameraRig.camera.lookAt(this.negoCamLook);
+        } else {
+          this.headlightSpot.intensity = 0;
+          this.player.step(
+            dt,
+            this.cameraRig.yaw,
+            this.combinedColliders,
+            this.world.worldBounds,
+          );
+          this.cameraRig.step(dt, this.player.position);
+          this.evaluateProximity();
+          this.updateFloatingLabels();
+        }
+      } else {
+        this.menuOrbitAngle += dt * 0.14;
+        this.cameraRig.camera.position.set(
+          Math.sin(this.menuOrbitAngle) * 20,
+          9.5,
+          Math.cos(this.menuOrbitAngle) * 18,
+        );
+        this.cameraRig.camera.lookAt(0, 1.0, -2);
+      }
+
+      this.renderer.render(this.scene, this.cameraRig.camera);
+    };
+
+    tick();
+  }
+
+  pause(): void {
+    this.paused = true;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  resume(): void {
+    if (!this.paused) return;
+    this.start();
+  }
+
+  dispose(): void {
+    this.pause();
+    this.resizeObserver.disconnect();
+    document.removeEventListener('visibilitychange', this.onVisibilityBound);
+    this.renderer.domElement.removeEventListener(
+      'webglcontextlost',
+      this.onContextLostBound,
+    );
+    this.clearGroup(this.vehiclesGroup);
+    this.clearGroup(this.npcsGroup);
+    this.clearGroup(this.effectsGroup);
+    this.clearGroup(this.ambientGroup);
+    disposeObject3D(this.world.root);
+    disposeObject3D(this.player.rig.root);
+    this.meshFactory.disposeShared();
+    this.cameraRig.dispose();
+    this.player.dispose();
+    this.drive.dispose();
+    this.renderer.dispose();
+  }
+}

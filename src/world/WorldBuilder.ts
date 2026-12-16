@@ -1,0 +1,884 @@
+import * as THREE from 'three';
+
+export interface AABB2D {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface WorldSpot {
+  x: number;
+  z: number;
+  ry: number;
+}
+
+export interface WorldAnchor {
+  id:
+    | 'parts_counter'
+    | 'office_desk'
+    | 'build_showroom'
+    | 'build_dealer_moto'
+    | 'build_dealer_truck'
+    | 'build_dealer_bus'
+    | 'market_booth'
+    | 'spbu_wash';
+  label: string;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export interface BuiltWorldHub {
+  root: THREE.Group;
+  showroomEmptyLotGroup: THREE.Group;
+  showroomBuiltBuildingGroup: THREE.Group;
+  showroomVipGroup: THREE.Group;
+  motoDealerEmptyGroup: THREE.Group;
+  motoDealerBuiltGroup: THREE.Group;
+  truckDealerEmptyGroup: THREE.Group;
+  truckDealerBuiltGroup: THREE.Group;
+  busDealerEmptyGroup: THREE.Group;
+  busDealerBuiltGroup: THREE.Group;
+  updateShowroomSign: (name: string, isVip: boolean) => void;
+  nightLampMats: THREE.MeshStandardMaterial[];
+  staticColliders: AABB2D[];
+  worldBounds: AABB2D;
+  workshopSpots: readonly WorldSpot[];
+  showroomSpots: readonly WorldSpot[];
+  motoDealerSpots: readonly WorldSpot[];
+  truckDealerSpots: readonly WorldSpot[];
+  busDealerSpots: readonly WorldSpot[];
+  marketSpots: readonly WorldSpot[];
+  neighborhoodCarSpots: readonly WorldSpot[];
+  auctionCarSpots: readonly WorldSpot[];
+  anchors: readonly WorldAnchor[];
+  partsClerkSpot: WorldSpot;
+  spbuClerkSpot: WorldSpot;
+  marketDealerSpot: WorldSpot;
+  auctioneerSpot: WorldSpot;
+  mechanicStaffSpot: WorldSpot;
+  salesStaffSpot: WorldSpot;
+}
+
+export const WORLD_BOUNDS: AABB2D = {
+  minX: -66,
+  maxX: 68,
+  minZ: -54,
+  maxZ: 67,
+};
+
+export const WORKSHOP_PARKING_SPOTS: readonly WorldSpot[] = [
+  { x: -13.5, z: -10.5, ry: 0 },
+  { x: -7.5, z: -10.5, ry: 0 },
+  { x: -13.5, z: -3.5, ry: Math.PI / 2 },
+  { x: -7.5, z: -3.5, ry: -Math.PI / 2 },
+  { x: -19.0, z: -10.5, ry: 0 },
+  { x: -19.0, z: -3.5, ry: 0 },
+];
+
+export const SHOWROOM_PARKING_SPOTS: readonly WorldSpot[] = [
+  { x: 9.0, z: -11.0, ry: -0.35 },
+  { x: 15.0, z: -11.0, ry: -0.35 },
+  { x: 20.6, z: -11.0, ry: -0.35 },
+  { x: 9.0, z: -4.2, ry: 0.35 },
+  { x: 15.0, z: -4.2, ry: 0.35 },
+  { x: 20.6, z: -4.2, ry: 0.35 },
+];
+
+export const MOTO_DEALER_SPOTS: readonly WorldSpot[] = [
+  { x: -17.0, z: 36.8, ry: 0.35 },
+  { x: -13.0, z: 36.8, ry: 0.35 },
+  { x: -9.0, z: 36.8, ry: -0.35 },
+  { x: -5.0, z: 36.8, ry: -0.35 },
+];
+
+export const TRUCK_DEALER_SPOTS: readonly WorldSpot[] = [
+  { x: -52.0, z: 37.5, ry: 0.2 },
+  { x: -46.5, z: 37.5, ry: 0.2 },
+  { x: -41.0, z: 37.5, ry: 0.2 },
+];
+
+export const BUS_DEALER_SPOTS: readonly WorldSpot[] = [
+  { x: 40.5, z: 37.8, ry: 0.15 },
+  { x: 47.0, z: 37.8, ry: 0.15 },
+  { x: 53.5, z: 37.8, ry: 0.15 },
+];
+
+export const MARKET_PARKING_SPOTS: readonly WorldSpot[] = [
+  { x: 3.5, z: 12.0, ry: Math.PI },
+  { x: 9.0, z: 12.0, ry: Math.PI },
+  { x: 14.5, z: 12.0, ry: Math.PI },
+  { x: 20.0, z: 12.0, ry: Math.PI },
+  { x: 3.5, z: 18.8, ry: 0 },
+  { x: 9.0, z: 18.8, ry: 0 },
+  { x: 14.5, z: 18.8, ry: 0 },
+  { x: 20.0, z: 18.8, ry: 0 },
+];
+
+export const NEIGHBORHOOD_CAR_SPOTS: readonly WorldSpot[] = [
+  { x: 38.5, z: -6.5, ry: 0 },
+  { x: 54.0, z: -6.5, ry: 0 },
+  { x: 42.0, z: 12.2, ry: Math.PI },
+];
+
+export const AUCTION_CAR_SPOTS: readonly WorldSpot[] = [
+  { x: -45.5, z: -7.5, ry: 0.35 },
+  { x: -45.5, z: 11.2, ry: 2.6 },
+];
+
+/**
+ * Builds an expansive 2D multi-block automotive district with intersecting roads,
+ * detailed dealership architecture (framed glass portals, doors, rolling shutters,
+ * interior/exterior night lights, window mullions, awnings, props), expanded
+ * suburbs, SPBU fuel station, City Park, and Seized-Asset Auction Plaza.
+ */
+export function buildCompactDealershipWorld(): BuiltWorldHub {
+  const root = new THREE.Group();
+  const staticColliders: AABB2D[] = [];
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+
+  const addBlock = (
+    parent: THREE.Object3D,
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    collider = false,
+  ) => {
+    const m = new THREE.Mesh(unitBox, mat);
+    m.scale.set(w, h, d);
+    m.position.set(x, y, z);
+    parent.add(m);
+    if (collider) {
+      staticColliders.push({
+        minX: x - w / 2,
+        maxX: x + w / 2,
+        minZ: z - d / 2,
+        maxZ: z + d / 2,
+      });
+    }
+    return m;
+  };
+
+  // Shared Architectural & Street Materials
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a2f, roughness: 0.95 });
+  const parkGrassMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.35 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.25, metalness: 0.85 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+  const wallAccentMat = new THREE.MeshStandardMaterial({ color: 0x293548, roughness: 0.78 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+  const woodDoorMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+  const blueMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45, metalness: 0.4 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
+  const emeraldMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.55 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+  const houseWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+  const housePlinthMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+  const houseRoofA = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.75 });
+  const houseRoofB = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.75 });
+  const houseRoofC = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    roughness: 0.12,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.36,
+  });
+  const marbleMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3, metalness: 0.35 });
+
+  // Emissive Lighting Materials driven by DayNightCycle
+  const lampBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.15,
+  });
+  const coolLedMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0xbae6fd,
+    emissiveIntensity: 0.2,
+  });
+  const warmWindowMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.12,
+    roughness: 0.35,
+  });
+  const nightLampMats = [lampBulbMat, coolLedMat, warmWindowMat];
+
+  // Reusable Architectural Helpers (zero extra colliders where open doorways exist)
+  const addFramedWindow = (
+    parent: THREE.Object3D,
+    w: number,
+    h: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    alongZ = false,
+    glowing = true,
+  ) => {
+    const paneMat = glowing ? warmWindowMat : glassMat;
+    if (!alongZ) {
+      addBlock(parent, w + 0.18, h + 0.18, 0.14, whiteMat, cx, cy, cz);
+      addBlock(parent, w, h, 0.18, paneMat, cx, cy, cz);
+      addBlock(parent, 0.08, h, 0.2, darkTrimMat, cx, cy, cz);
+      addBlock(parent, w + 0.24, 0.1, 0.28, housePlinthMat, cx, cy - h / 2 - 0.06, cz);
+    } else {
+      addBlock(parent, 0.14, h + 0.18, w + 0.18, whiteMat, cx, cy, cz);
+      addBlock(parent, 0.18, h, w, paneMat, cx, cy, cz);
+      addBlock(parent, 0.2, h, 0.08, darkTrimMat, cx, cy, cz);
+      addBlock(parent, 0.28, 0.1, w + 0.24, housePlinthMat, cx, cy - h / 2 - 0.06, cz);
+    }
+  };
+
+  const addDetailedDoor = (
+    parent: THREE.Object3D,
+    cx: number,
+    cz: number,
+    facingDir: 1 | -1,
+    isGlassDoor = false,
+    withPorchLamp = true,
+  ) => {
+    const frameD = 0.22;
+    const leafMat = isGlassDoor ? glassMat : woodDoorMat;
+    // Outer doorway frame posts & lintel
+    addBlock(parent, 0.12, 2.35, frameD, whiteMat, cx - 0.62, 1.18, cz);
+    addBlock(parent, 0.12, 2.35, frameD, whiteMat, cx + 0.62, 1.18, cz);
+    addBlock(parent, 1.36, 0.14, frameD + 0.04, whiteMat, cx, 2.38, cz);
+    // Door leaf + upper glass transom window + chrome handle
+    addBlock(parent, 1.12, 2.24, 0.12, leafMat, cx, 1.12, cz);
+    if (!isGlassDoor) {
+      addBlock(parent, 0.68, 0.56, 0.15, warmWindowMat, cx, 1.72, cz);
+    }
+    addBlock(parent, 0.08, 0.28, 0.1, chromeMat, cx + 0.42, 1.08, cz + facingDir * 0.09);
+    // Doorstep threshold
+    addBlock(parent, 1.6, 0.12, 0.72, housePlinthMat, cx, 0.06, cz + facingDir * 0.34);
+    if (withPorchLamp) {
+      addBlock(parent, 0.16, 0.16, 0.18, darkTrimMat, cx - 0.85, 2.05, cz + facingDir * 0.1);
+      addBlock(parent, 0.18, 0.22, 0.18, lampBulbMat, cx - 0.85, 1.9, cz + facingDir * 0.16);
+    }
+  };
+
+  const addWallSconce = (parent: THREE.Object3D, x: number, y: number, z: number, nz = 1) => {
+    addBlock(parent, 0.22, 0.14, 0.16, darkTrimMat, x, y, z);
+    addBlock(parent, 0.28, 0.12, 0.2, lampBulbMat, x, y - 0.1, z + nz * 0.05);
+  };
+
+  // Ground Plane (154m x 146m)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(154, 146), grassMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.03, 6.5);
+  root.add(ground);
+
+  // === 2D MULTI-STREET ROAD GRID ===
+  addBlock(root, 124, 0.04, 6.2, asphaltMat, 0, 0, 4.2); // Main Ave
+  addBlock(root, 120, 0.04, 6.0, asphaltMat, 0, 0, -26.0); // North Ave
+  addBlock(root, 120, 0.04, 6.0, asphaltMat, 0, 0, 27.5); // South Ave
+  addBlock(root, 6.0, 0.04, 102, asphaltMat, -26.5, 0, 8.0); // West Blvd
+  addBlock(root, 6.0, 0.04, 102, asphaltMat, 28.0, 0, 8.0); // East Blvd
+
+  for (let x = -58; x <= 58; x += 5.0) {
+    if (Math.abs(x - -26.5) > 3.6 && Math.abs(x - 28.0) > 3.6) {
+      addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, 4.2);
+      addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, -26.0);
+      addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, 27.5);
+    }
+  }
+  for (let z = -39; z <= 54; z += 5.0) {
+    if (
+      Math.abs(z - 4.2) > 3.8 &&
+      Math.abs(z - -26.0) > 3.8 &&
+      Math.abs(z - 27.5) > 3.8
+    ) {
+      addBlock(root, 0.18, 0.05, 2.3, whiteMat, -26.5, 0.005, z);
+      addBlock(root, 0.18, 0.05, 2.3, whiteMat, 28.0, 0.005, z);
+    }
+  }
+  for (let z = 1.8; z <= 6.6; z += 0.95) {
+    addBlock(root, 2.6, 0.05, 0.4, whiteMat, -22.2, 0.006, z);
+    addBlock(root, 2.6, 0.05, 0.4, whiteMat, 23.6, 0.006, z);
+    addBlock(root, 2.6, 0.05, 0.4, whiteMat, 32.4, 0.006, z);
+  }
+
+  // Sidewalks
+  addBlock(root, 44, 0.08, 1.5, sidewalkMat, 1.0, 0.02, 0.35);
+  addBlock(root, 44, 0.08, 1.5, sidewalkMat, 1.0, 0.02, 8.05);
+  addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, -22.2);
+  addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, 23.8);
+
+  // === ZONE 1: DETAILED WORKSHOP / RESTORATION GARAGE ===
+  addBlock(root, 19, 0.08, 14, concreteMat, -12.5, 0.02, -8.0);
+  // Structural concrete back wall (z = -15.0 preserved for collision tests) & west wall
+  addBlock(root, 19, 4.8, 0.5, wallMat, -12.5, 2.4, -15.0, true);
+  addBlock(root, 19, 1.1, 0.56, wallAccentMat, -12.5, 0.55, -14.95);
+  addBlock(root, 0.5, 4.8, 14, wallMat, -22.0, 2.4, -8.0, true);
+  // Roof slab + parapet cornice + vent fan + exhaust pipe
+  addBlock(root, 19.6, 0.34, 14.4, roofMat, -12.5, 4.95, -8.0);
+  addBlock(root, 19.8, 0.24, 0.3, stripeMat, -12.5, 5.0, -0.9);
+  addBlock(root, 1.5, 0.45, 1.5, chromeMat, -15.5, 5.3, -10.5);
+  addBlock(root, 0.4, 1.4, 0.4, darkTrimMat, -19.5, 5.7, -13.5);
+  // Front structural columns & partially rolled-up industrial garage bay shutters
+  addBlock(root, 0.5, 4.8, 0.5, stripeMat, -3.2, 2.4, -1.2, true);
+  addBlock(root, 0.5, 4.8, 0.5, stripeMat, -12.2, 2.4, -1.2, true);
+  addBlock(root, 0.5, 4.8, 0.5, stripeMat, -21.8, 2.4, -1.2, true);
+  for (let s = 0; s < 3; s++) {
+    addBlock(root, 8.4, 0.24, 0.16, chromeMat, -17.0, 4.55 - s * 0.28, -1.2);
+    addBlock(root, 7.6, 0.24, 0.16, chromeMat, -7.8, 4.55 - s * 0.28, -1.2);
+  }
+  // Workshop side office room door (east corner) & clerestory side windows
+  addBlock(root, 1.8, 4.8, 0.36, wallMat, -4.1, 2.4, -1.2);
+  addDetailedDoor(root, -4.1, -1.12, 1, true, true);
+  addFramedWindow(root, 3.2, 1.25, -21.75, 2.75, -10.5, true, true);
+  addFramedWindow(root, 3.2, 1.25, -21.75, 2.75, -5.0, true, true);
+  // Overhead bright LED shop light fixtures + front exterior sconces
+  for (const lx of [-16.5, -10.5]) {
+    for (const lz of [-4.5, -10.5]) {
+      addBlock(root, 2.4, 0.12, 0.36, darkTrimMat, lx, 4.72, lz);
+      addBlock(root, 2.2, 0.08, 0.26, coolLedMat, lx, 4.65, lz);
+    }
+  }
+  addWallSconce(root, -17.0, 4.8, -0.9, 1);
+  addWallSconce(root, -8.0, 4.8, -0.9, 1);
+  // Detailed 2-post Lift, Tool Chest, Workbench, Oil Drums, Tire Stack & Glass Office Desk
+  addBlock(root, 0.34, 3.7, 0.34, blueMat, -10.5, 1.85, -10.5, true);
+  addBlock(root, 0.34, 3.7, 0.34, blueMat, -16.5, 1.85, -10.5, true);
+  addBlock(root, 0.85, 0.12, 0.85, stripeMat, -10.5, 0.08, -10.5);
+  addBlock(root, 0.85, 0.12, 0.85, stripeMat, -16.5, 0.08, -10.5);
+  addBlock(root, 6.4, 0.22, 0.3, blueMat, -13.5, 3.7, -10.5);
+  addBlock(root, 2.4, 1.25, 0.9, redMat, -18.5, 0.62, -14.2, true); // tool chest
+  addBlock(root, 2.1, 0.1, 0.08, chromeMat, -18.5, 0.92, -13.72);
+  addBlock(root, 3.6, 1.0, 1.0, sidewalkMat, -6.5, 0.5, -14.2, true); // workbench
+  addBlock(root, 0.8, 0.45, 0.5, redMat, -5.8, 1.22, -14.2); // bench grinder
+  // Oil drums & spare tire stack
+  for (let d = 0; d < 3; d++) {
+    const drum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.92, 12),
+      d === 0 ? blueMat : d === 1 ? redMat : stripeMat,
+    );
+    drum.position.set(-20.9, 0.46, -13.8 + d * 0.8);
+    root.add(drum);
+  }
+  for (let t = 0; t < 4; t++) {
+    const tire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.38, 0.24, 14),
+      darkTrimMat,
+    );
+    tire.position.set(-20.9, 0.14 + t * 0.24, -7.2);
+    root.add(tire);
+  }
+  // Office desk with PC monitor
+  addBlock(root, 2.0, 0.95, 1.1, stripeMat, -4.2, 0.48, -11.5, true);
+  addBlock(root, 0.72, 0.48, 0.08, coolLedMat, -4.2, 1.25, -11.65);
+  addBlock(root, 0.14, 0.22, 0.14, darkTrimMat, -4.2, 1.02, -11.65);
+
+  // === ZONE 2: SHOWROOM DEALERSHIP (Empty Lot -> Glass Building -> Luxury VIP) ===
+  addBlock(root, 19.2, 0.08, 14, marbleMat, 14.8, 0.02, -8.0);
+  // Curb wheel-stops & reception bench inside showroom
+  for (const s of SHOWROOM_PARKING_SPOTS) {
+    addBlock(root, 1.8, 0.09, 0.18, stripeMat, s.x, 0.06, s.z - 1.9);
+  }
+
+  // Tier 1: Detailed Canopy Lot with Steel Columns, Plinths, Side Glass Panels & LED Tubes
+  const showroomEmptyLotGroup = new THREE.Group();
+  addBlock(showroomEmptyLotGroup, 1.8, 1.2, 0.35, stripeMat, 4.6, 0.6, -2.5, true);
+  for (const px of [6.2, 14.8, 23.4]) {
+    addBlock(showroomEmptyLotGroup, 0.65, 0.38, 0.65, concreteMat, px, 0.19, -14.2);
+    addBlock(showroomEmptyLotGroup, 0.28, 3.6, 0.28, stripeMat, px, 1.8, -14.2, true);
+    addBlock(showroomEmptyLotGroup, 0.26, 3.6, 0.26, whiteMat, px, 1.8, -9.4);
+  }
+  addBlock(showroomEmptyLotGroup, 18.4, 0.24, 5.8, roofMat, 14.8, 3.62, -11.8);
+  addBlock(showroomEmptyLotGroup, 18.4, 0.14, 0.24, coolLedMat, 14.8, 3.45, -9.1);
+  // Open front entry portal pillars + canopy lights so even Tier 1 feels like a real lot entrance
+  addBlock(showroomEmptyLotGroup, 0.42, 3.4, 0.42, whiteMat, 12.6, 1.7, -1.2);
+  addBlock(showroomEmptyLotGroup, 0.42, 3.4, 0.42, whiteMat, 17.0, 1.7, -1.2);
+  addBlock(showroomEmptyLotGroup, 5.2, 0.36, 1.1, darkTrimMat, 14.8, 3.48, -1.2);
+  addBlock(showroomEmptyLotGroup, 4.4, 0.1, 0.4, coolLedMat, 14.8, 3.28, -1.2);
+  root.add(showroomEmptyLotGroup);
+
+  // Tier 2: Full Glass Architectural Dealership Building (Real Open Glass Doors, Mullions, Lights)
+  const showroomBuiltBuildingGroup = new THREE.Group();
+  // Roof slab, upper fascia cornice & rooftop HVAC units
+  addBlock(showroomBuiltBuildingGroup, 19.8, 0.38, 14.6, roofMat, 14.8, 5.12, -8.0);
+  addBlock(showroomBuiltBuildingGroup, 20.0, 0.28, 0.34, stripeMat, 14.8, 4.92, -0.9);
+  addBlock(showroomBuiltBuildingGroup, 1.6, 0.55, 1.4, chromeMat, 10.5, 5.55, -12.5);
+  addBlock(showroomBuiltBuildingGroup, 1.6, 0.55, 1.4, chromeMat, 19.0, 5.55, -12.5);
+  // Back wall + framed rear accent panels & wall sconces
+  addBlock(showroomBuiltBuildingGroup, 19.2, 4.9, 0.45, wallMat, 14.8, 2.45, -15.0, true);
+  addBlock(showroomBuiltBuildingGroup, 18.6, 1.2, 0.5, wallAccentMat, 14.8, 0.6, -14.95);
+  // East glass curtain wall + columns
+  addBlock(showroomBuiltBuildingGroup, 0.45, 1.1, 14, wallMat, 24.4, 0.55, -8.0, true);
+  addBlock(showroomBuiltBuildingGroup, 0.16, 3.6, 13.2, glassMat, 24.4, 2.9, -8.0);
+  for (const wz of [-14.2, -10.0, -5.8, -1.4]) {
+    addBlock(showroomBuiltBuildingGroup, 0.42, 4.9, 0.42, whiteMat, 24.4, 2.45, wz, true);
+  }
+  // Front Curtain Wall with wide 3.0m OPEN Sliding Glass Entrance Portal at x = 14.8 (z = -1.2)
+  // Left & Right front knee walls + glass panes + aluminum vertical mullions
+  addBlock(showroomBuiltBuildingGroup, 7.2, 0.55, 0.35, wallAccentMat, 9.2, 0.28, -1.2);
+  addBlock(showroomBuiltBuildingGroup, 7.2, 0.55, 0.35, wallAccentMat, 20.4, 0.28, -1.2);
+  addBlock(showroomBuiltBuildingGroup, 7.0, 4.1, 0.14, glassMat, 9.2, 2.6, -1.2);
+  addBlock(showroomBuiltBuildingGroup, 7.0, 4.1, 0.14, glassMat, 20.4, 2.6, -1.2);
+  for (const mx of [5.5, 7.9, 10.3, 12.7, 16.9, 19.3, 21.7, 24.1]) {
+    addBlock(showroomBuiltBuildingGroup, 0.22, 4.9, 0.26, whiteMat, mx, 2.45, -1.2, mx === 5.5 || mx === 24.1);
+  }
+  // Open Entrance Portal (center 2.8m clear gap for walking & driving in cleanly!) + sliding leaves & canopy
+  addBlock(showroomBuiltBuildingGroup, 0.9, 3.4, 0.1, glassMat, 13.35, 1.7, -1.02); // left open glass leaf
+  addBlock(showroomBuiltBuildingGroup, 0.9, 3.4, 0.1, glassMat, 16.25, 1.7, -1.02); // right open glass leaf
+  addBlock(showroomBuiltBuildingGroup, 0.08, 0.55, 0.14, chromeMat, 13.7, 1.35, -0.94);
+  addBlock(showroomBuiltBuildingGroup, 0.08, 0.55, 0.14, chromeMat, 15.9, 1.35, -0.94);
+  addBlock(showroomBuiltBuildingGroup, 4.8, 0.22, 2.1, darkTrimMat, 14.8, 3.72, -0.35); // entrance overhang canopy
+  addBlock(showroomBuiltBuildingGroup, 4.4, 0.08, 1.6, coolLedMat, 14.8, 3.59, -0.35); // canopy ceiling LED
+  addBlock(showroomBuiltBuildingGroup, 3.6, 0.06, 1.5, stripeMat, 14.8, 0.05, -0.35); // welcome threshold mat
+  // Interior Showroom Ceiling LED Light Strips + Rear Wall Sconces
+  for (const lz of [-11.5, -6.5, -3.2]) {
+    addBlock(showroomBuiltBuildingGroup, 14.0, 0.1, 0.34, darkTrimMat, 14.8, 4.88, lz);
+    addBlock(showroomBuiltBuildingGroup, 13.6, 0.06, 0.24, coolLedMat, 14.8, 4.82, lz);
+  }
+  for (const sx of [8.5, 12.5, 17.0, 21.0]) {
+    addWallSconce(showroomBuiltBuildingGroup, sx, 3.1, -14.65, 1);
+  }
+  // Interior Reception Counter
+  addBlock(showroomBuiltBuildingGroup, 2.8, 1.05, 0.85, whiteMat, 7.6, 0.52, -13.2, true);
+  addBlock(showroomBuiltBuildingGroup, 2.9, 0.12, 0.95, stripeMat, 7.6, 1.06, -13.2);
+  showroomBuiltBuildingGroup.visible = false;
+  root.add(showroomBuiltBuildingGroup);
+
+  // Tier 3: Luxury VIP Showroom additions (gold trim, spotlight pads, VIP carpet, chandeliers)
+  const showroomVipGroup = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
+    metalness: 0.75,
+    roughness: 0.25,
+  });
+  const vipCarpetMat = new THREE.MeshStandardMaterial({
+    color: 0x7f1d1d,
+    roughness: 0.85,
+  });
+  addBlock(showroomVipGroup, 3.0, 0.09, 13.6, vipCarpetMat, 14.8, 0.03, -8.0);
+  addBlock(showroomVipGroup, 19.6, 0.14, 0.36, goldMat, 14.8, 5.15, -0.88);
+  for (const spot of SHOWROOM_PARKING_SPOTS) {
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.05, 2.15, 0.06, 24),
+      goldMat,
+    );
+    pad.position.set(spot.x, 0.05, spot.z);
+    showroomVipGroup.add(pad);
+  }
+  showroomVipGroup.visible = false;
+  root.add(showroomVipGroup);
+
+  // === ZONE 3: DETAILED SPAREPART KIOSK ===
+  addBlock(root, 12.5, 0.08, 10.5, concreteMat, -16.2, 0.02, 15.2);
+  addBlock(root, 9.6, 3.7, 4.6, wallMat, -16.5, 1.85, 17.5, true);
+  addBlock(root, 9.8, 0.6, 4.7, wallAccentMat, -16.5, 0.3, 17.5);
+  addBlock(root, 10.6, 0.28, 6.4, blueMat, -16.5, 3.75, 16.4);
+  // Sloped front awning + under-awning glowing light + storefront glass windows + door
+  addBlock(root, 9.4, 0.14, 1.8, stripeMat, -16.5, 3.15, 14.3);
+  addBlock(root, 8.8, 0.08, 0.3, coolLedMat, -16.5, 3.05, 14.1);
+  addFramedWindow(root, 2.8, 1.45, -18.5, 1.95, 15.18, false, true);
+  addDetailedDoor(root, -14.2, 15.18, -1, true, true);
+  // Sales service counter + tire/part display rack
+  addBlock(root, 4.4, 1.05, 0.9, stripeMat, -17.2, 0.52, 13.6, true);
+  addBlock(root, 4.5, 0.1, 1.0, whiteMat, -17.2, 1.06, 13.6);
+  addBlock(root, 0.65, 0.42, 0.12, coolLedMat, -17.2, 1.32, 13.6); // POS screen
+  addBlock(root, 1.6, 1.6, 0.6, darkTrimMat, -12.8, 0.8, 14.4, true); // oil bottle display shelf
+  addBlock(root, 1.4, 0.28, 0.45, redMat, -12.8, 1.25, 14.35);
+  addBlock(root, 1.4, 0.28, 0.45, blueMat, -12.8, 0.78, 14.35);
+
+  // === ZONE 4: USED VEHICLE MARKET YARD & DETAILED BROKER BOOTH ===
+  addBlock(root, 24.0, 0.06, 13.8, asphaltMat, 11.2, 0.01, 15.6);
+  // Broker Booth (-1.8, 13.8): foundation, walls, roof eaves, teller window, side door, lights
+  addBlock(root, 3.2, 0.14, 3.0, concreteMat, -1.8, 0.07, 13.8);
+  addBlock(root, 2.8, 2.7, 2.5, wallMat, -1.8, 1.35, 13.8, true);
+  addBlock(root, 3.5, 0.22, 3.3, stripeMat, -1.8, 2.78, 13.8);
+  addBlock(root, 2.9, 0.12, 2.6, roofMat, -1.8, 2.92, 13.8);
+  addFramedWindow(root, 1.6, 1.05, -1.8, 1.65, 12.53, false, true); // teller window facing North
+  addBlock(root, 1.9, 0.1, 0.38, whiteMat, -1.8, 1.08, 12.42); // teller counter ledge
+  addDetailedDoor(root, -0.36, 13.8, 1, false, true);
+  addWallSconce(root, -1.8, 2.45, 12.5, -1);
+
+  // === ZONE 5: DETAILED RESIDENTIAL NEIGHBORHOOD HOUSES ===
+  const buildHouse = (cx: number, cz: number, roofMatPicked: THREE.Material, doorSouth = true) => {
+    const dir: 1 | -1 = doorSouth ? 1 : -1;
+    const frontZ = cz + dir * 2.9;
+    // Plinth + main walls + stepped roof + chimney
+    addBlock(root, 7.1, 0.24, 6.1, housePlinthMat, cx, 0.12, cz);
+    addBlock(root, 6.8, 3.3, 5.8, houseWallMat, cx, 1.75, cz, true);
+    addBlock(root, 7.8, 0.45, 6.8, roofMatPicked, cx, 3.55, cz);
+    addBlock(root, 6.0, 0.42, 5.0, roofMatPicked, cx, 3.98, cz);
+    addBlock(root, 4.0, 0.35, 3.0, roofMatPicked, cx, 4.35, cz);
+    addBlock(root, 0.72, 1.1, 0.72, wallAccentMat, cx + 1.9, 4.5, cz - dir * 1.1);
+    // Covered Front Porch Canopy + Twin Porch Pillars + Porch Steps
+    addBlock(root, 3.2, 0.16, 1.45, roofMatPicked, cx, 2.65, frontZ + dir * 0.7);
+    addBlock(root, 0.18, 2.55, 0.18, whiteMat, cx - 1.35, 1.35, frontZ + dir * 1.25);
+    addBlock(root, 0.18, 2.55, 0.18, whiteMat, cx + 1.35, 1.35, frontZ + dir * 1.25);
+    addBlock(root, 2.8, 0.14, 1.4, sidewalkMat, cx, 0.08, frontZ + dir * 0.65);
+    // Detailed Front Door (with frame, window, handle & warm porch lamp)
+    addDetailedDoor(root, cx, frontZ, dir, false, true);
+    // Warm Glowing Framed Windows on front & sides
+    addFramedWindow(root, 1.35, 1.15, cx - 2.15, 1.75, frontZ, false, true);
+    addFramedWindow(root, 1.35, 1.15, cx + 2.15, 1.75, frontZ, false, true);
+    addFramedWindow(root, 1.5, 1.1, cx - 3.42, 1.8, cz, true, true);
+    addFramedWindow(root, 1.5, 1.1, cx + 3.42, 1.8, cz, true, true);
+    // Side garden hedges & outdoor AC condenser
+    addBlock(root, 0.85, 0.58, 0.38, whiteMat, cx + 3.55, 2.2, cz - dir * 1.6);
+    addBlock(root, 1.6, 0.65, 0.65, canopyMat, cx - 2.4, 0.35, frontZ + dir * 0.65);
+    addBlock(root, 1.6, 0.65, 0.65, canopyMat, cx + 2.4, 0.35, frontZ + dir * 0.65);
+  };
+
+  addBlock(root, 5.2, 0.05, 8.2, sidewalkMat, 38.5, 0.01, -6.2);
+  buildHouse(38.5, -14.8, houseRoofA, true);
+
+  addBlock(root, 5.2, 0.05, 8.2, sidewalkMat, 54.0, 0.01, -6.2);
+  buildHouse(54.0, -14.8, houseRoofB, true);
+
+  addBlock(root, 5.2, 0.05, 8.2, sidewalkMat, 42.0, 0.01, 12.2);
+  buildHouse(42.0, 19.6, houseRoofC, false);
+
+  addBlock(root, 5.2, 0.05, 8.2, sidewalkMat, 56.5, 0.01, 12.2);
+  buildHouse(56.5, 19.6, houseRoofA, false);
+
+  addBlock(root, 5.2, 0.05, 7.5, sidewalkMat, 40.0, 0.01, -34.0);
+  buildHouse(40.0, -42.5, houseRoofB, true);
+
+  addBlock(root, 5.2, 0.05, 7.5, sidewalkMat, 55.5, 0.01, -34.0);
+  buildHouse(55.5, -42.5, houseRoofC, true);
+
+  // === ZONE 6: SEIZED-ASSET AUCTION PLAZA (VIP Roof Pavilion + Floodlights) ===
+  addBlock(root, 24.0, 0.08, 36.0, concreteMat, -45.5, 0.02, 2.0);
+  addBlock(root, 8.6, 0.28, 6.2, marbleMat, -45.5, 0.14, -7.5);
+  addBlock(root, 8.6, 0.28, 6.2, marbleMat, -45.5, 0.14, 11.2);
+  // Roofed VIP Auction Canopy over primary stage (-45.5, -7.5)
+  for (const [ax, az] of [[-49.5, -10.3], [-41.5, -10.3], [-49.5, -4.7], [-41.5, -4.7]] as const) {
+    addBlock(root, 0.26, 4.2, 0.26, redMat, ax, 2.1, az, true);
+    addBlock(root, 0.42, 0.35, 0.42, stripeMat, ax, 0.18, az);
+  }
+  addBlock(root, 9.2, 0.26, 6.8, darkTrimMat, -45.5, 4.25, -7.5);
+  addBlock(root, 8.2, 0.1, 5.6, coolLedMat, -45.5, 4.1, -7.5);
+  // Auctioneer podium & lectern
+  addBlock(root, 2.6, 0.45, 2.4, redMat, -52.5, 0.22, -7.5, true);
+  addBlock(root, 1.1, 1.15, 0.8, stripeMat, -51.7, 0.9, -7.5, true);
+  // Entrance banner arch + 2 floodlight towers
+  addBlock(root, 0.45, 4.6, 0.45, redMat, -34.5, 2.3, -1.6, true);
+  addBlock(root, 0.45, 4.6, 0.45, redMat, -34.5, 2.3, 9.8, true);
+  addBlock(root, 0.55, 0.75, 12.2, redMat, -34.5, 4.6, 4.1);
+  addWallSconce(root, -34.5, 4.1, -1.2, 1);
+  addWallSconce(root, -34.5, 4.1, 9.4, -1);
+
+  // === ZONE 7: CENTRAL CITY PARK & ILLUMINATED FOUNTAIN PLAZA ===
+  addBlock(root, 44.0, 0.06, 17.0, parkGrassMat, 1.0, 0.01, -40.0);
+  addBlock(root, 12.0, 0.08, 12.0, sidewalkMat, 1.0, 0.03, -40.0);
+  addBlock(root, 4.2, 0.6, 4.2, marbleMat, 1.0, 0.3, -40.0, true);
+  addBlock(root, 2.6, 0.2, 2.6, glassMat, 1.0, 0.65, -40.0);
+  addBlock(root, 0.9, 2.2, 0.9, stripeMat, 1.0, 1.4, -40.0, true);
+  addBlock(root, 1.2, 0.14, 1.2, lampBulbMat, 1.0, 2.55, -40.0);
+  // Wooden park benches
+  for (const bx of [-3.5, 5.5]) {
+    addBlock(root, 1.8, 0.45, 0.6, woodDoorMat, bx, 0.25, -35.8, true);
+    addBlock(root, 1.8, 0.45, 0.14, woodDoorMat, bx, 0.68, -35.55);
+  }
+
+  // === ZONE 8: DETAILED SPBU OTOMOTIF (Canopy Lights, Pumps, Minimarket Storefront) ===
+  addBlock(root, 22.0, 0.06, 15.0, concreteMat, -46.0, 0.02, -39.5);
+  addBlock(root, 11.4, 0.38, 7.6, emeraldMat, -45.0, 4.35, -38.5);
+  addBlock(root, 11.6, 0.16, 7.8, whiteMat, -45.0, 4.58, -38.5);
+  for (const lz of [-40.5, -36.5]) {
+    addBlock(root, 9.6, 0.1, 0.45, coolLedMat, -45.0, 4.14, lz);
+  }
+  addBlock(root, 0.48, 4.3, 0.48, whiteMat, -49.4, 2.15, -38.5, true);
+  addBlock(root, 0.48, 4.3, 0.48, whiteMat, -40.6, 2.15, -38.5, true);
+  // Fuel island + 2 fuel dispensers with glowing readout displays
+  addBlock(root, 5.2, 0.18, 1.4, sidewalkMat, -45.0, 0.09, -38.5);
+  for (const fx of [-46.6, -43.4]) {
+    addBlock(root, 1.05, 1.65, 0.72, redMat, fx, 0.92, -38.5, true);
+    addBlock(root, 0.75, 0.42, 0.76, warmWindowMat, fx, 1.38, -38.5);
+  }
+  // SPBU Minimarket Shop with glass window & door
+  addBlock(root, 7.6, 3.5, 4.4, wallMat, -46.0, 1.75, -45.5, true);
+  addBlock(root, 8.2, 0.28, 5.2, emeraldMat, -46.0, 3.62, -45.1);
+  addFramedWindow(root, 2.8, 1.55, -47.6, 1.8, -43.28, false, true);
+  addDetailedDoor(root, -44.2, -43.28, 1, true, true);
+  // Tall Roadside Price Pylon
+  addBlock(root, 0.9, 5.2, 0.35, darkTrimMat, -36.5, 2.6, -34.0, true);
+  addBlock(root, 0.75, 1.6, 0.38, warmWindowMat, -36.5, 4.1, -34.0);
+
+  // === ZONE 9: LEVEL-GATED BRANCH DEALERSHIPS (South Ave Corridor) ===
+  // 9A. Dealer Motor Khusus (Lv.2) - Central South Block (x: -11.0, z: 39.5)
+  addBlock(root, 21.0, 0.06, 16.0, concreteMat, -11.0, 0.01, 39.5);
+  const motoDealerEmptyGroup = new THREE.Group();
+  root.add(motoDealerEmptyGroup);
+  for (const cx of [-20.5, -1.5]) {
+    addBlock(motoDealerEmptyGroup, 0.28, 1.25, 0.28, stripeMat, cx, 0.62, 32.5);
+    addBlock(motoDealerEmptyGroup, 0.28, 1.25, 0.28, stripeMat, cx, 0.62, 46.2);
+  }
+  addBlock(motoDealerEmptyGroup, 0.14, 2.1, 0.14, woodDoorMat, -20.0, 1.05, 33.0, true);
+  addBlock(motoDealerEmptyGroup, 1.7, 1.0, 0.14, blueMat, -20.0, 2.0, 33.0);
+
+  const motoDealerBuiltGroup = new THREE.Group();
+  root.add(motoDealerBuiltGroup);
+  addBlock(motoDealerBuiltGroup, 19.6, 4.1, 4.2, wallMat, -11.0, 2.05, 45.2, true);
+  addBlock(motoDealerBuiltGroup, 20.4, 0.34, 8.2, roofMat, -11.0, 4.25, 43.2);
+  addBlock(motoDealerBuiltGroup, 20.6, 0.18, 0.26, blueMat, -11.0, 4.15, 39.1);
+  addBlock(motoDealerBuiltGroup, 18.6, 0.08, 0.45, coolLedMat, -11.0, 4.02, 40.5);
+  for (const px of [-20.4, -14.2, -7.8, -1.6]) {
+    addBlock(motoDealerBuiltGroup, 0.24, 4.1, 0.24, darkTrimMat, px, 2.05, 39.4, true);
+  }
+  addFramedWindow(motoDealerBuiltGroup, 4.4, 2.4, -15.6, 1.5, 43.08, false, true);
+  addFramedWindow(motoDealerBuiltGroup, 4.4, 2.4, -6.4, 1.5, 43.08, false, true);
+  addDetailedDoor(motoDealerBuiltGroup, -11.0, 43.08, -1, true, true);
+  for (const bx of [-17.0, -13.0, -9.0, -5.0]) {
+    addBlock(motoDealerBuiltGroup, 2.6, 0.07, 4.2, marbleMat, bx, 0.04, 36.8);
+  }
+
+  // 9B. Dealer Truk Niaga (Lv.3) - West South Block (x: -46.5, z: 40.5)
+  addBlock(root, 22.0, 0.06, 18.0, concreteMat, -46.5, 0.01, 40.5);
+  const truckDealerEmptyGroup = new THREE.Group();
+  root.add(truckDealerEmptyGroup);
+  for (const cx of [-56.2, -36.8]) {
+    addBlock(truckDealerEmptyGroup, 0.3, 1.3, 0.3, stripeMat, cx, 0.65, 32.5);
+    addBlock(truckDealerEmptyGroup, 0.3, 1.3, 0.3, stripeMat, cx, 0.65, 48.2);
+  }
+  addBlock(truckDealerEmptyGroup, 0.14, 2.1, 0.14, woodDoorMat, -36.5, 1.05, 33.0, true);
+  addBlock(truckDealerEmptyGroup, 1.7, 1.0, 0.14, stripeMat, -36.5, 2.0, 33.0);
+
+  const truckDealerBuiltGroup = new THREE.Group();
+  root.add(truckDealerBuiltGroup);
+  addBlock(truckDealerBuiltGroup, 21.0, 4.8, 4.8, wallAccentMat, -46.5, 2.4, 46.8, true);
+  addBlock(truckDealerBuiltGroup, 21.8, 0.38, 9.2, roofMat, -46.5, 4.95, 44.6);
+  addBlock(truckDealerBuiltGroup, 22.0, 0.22, 0.28, stripeMat, -46.5, 4.8, 40.0);
+  addBlock(truckDealerBuiltGroup, 19.8, 0.1, 0.45, coolLedMat, -46.5, 4.68, 41.8);
+  for (const px of [-56.6, -36.4]) {
+    addBlock(truckDealerBuiltGroup, 0.32, 4.8, 0.32, stripeMat, px, 2.4, 40.3, true);
+  }
+  addBlock(truckDealerBuiltGroup, 4.2, 3.2, 0.18, concreteMat, -52.2, 1.6, 44.36);
+  addBlock(truckDealerBuiltGroup, 4.2, 3.2, 0.18, concreteMat, -40.8, 1.6, 44.36);
+  addFramedWindow(truckDealerBuiltGroup, 3.0, 1.5, -46.5, 2.6, 44.36, false, true);
+  addDetailedDoor(truckDealerBuiltGroup, -46.5, 44.36, -1, false, true);
+  for (const tx of [-52.0, -46.5, -41.0]) {
+    addBlock(truckDealerBuiltGroup, 3.6, 0.07, 6.2, sidewalkMat, tx, 0.04, 37.5);
+  }
+
+  // 9C. Dealer Bus & Karoseri (Lv.4) - East South Block (x: 47.0, z: 40.5)
+  addBlock(root, 24.0, 0.06, 18.0, concreteMat, 47.0, 0.01, 40.5);
+  const busDealerEmptyGroup = new THREE.Group();
+  root.add(busDealerEmptyGroup);
+  for (const cx of [36.0, 58.0]) {
+    addBlock(busDealerEmptyGroup, 0.3, 1.3, 0.3, stripeMat, cx, 0.65, 32.5);
+    addBlock(busDealerEmptyGroup, 0.3, 1.3, 0.3, stripeMat, cx, 0.65, 48.2);
+  }
+  addBlock(busDealerEmptyGroup, 0.14, 2.1, 0.14, woodDoorMat, 36.5, 1.05, 33.0, true);
+  addBlock(busDealerEmptyGroup, 1.7, 1.0, 0.14, emeraldMat, 36.5, 2.0, 33.0);
+
+  const busDealerBuiltGroup = new THREE.Group();
+  root.add(busDealerBuiltGroup);
+  addBlock(busDealerBuiltGroup, 22.8, 5.2, 4.8, wallMat, 47.0, 2.6, 46.9, true);
+  addBlock(busDealerBuiltGroup, 23.6, 0.38, 9.6, roofMat, 47.0, 5.35, 44.5);
+  addBlock(busDealerBuiltGroup, 23.8, 0.22, 0.28, emeraldMat, 47.0, 5.2, 39.7);
+  addBlock(busDealerBuiltGroup, 21.6, 0.1, 0.45, coolLedMat, 47.0, 5.08, 41.6);
+  for (const px of [35.6, 43.2, 50.8, 58.4]) {
+    addBlock(busDealerBuiltGroup, 0.3, 5.2, 0.3, chromeMat, px, 2.6, 40.0, true);
+  }
+  addFramedWindow(busDealerBuiltGroup, 5.2, 2.8, 40.8, 1.7, 44.46, false, true);
+  addFramedWindow(busDealerBuiltGroup, 5.2, 2.8, 53.2, 1.7, 44.46, false, true);
+  addDetailedDoor(busDealerBuiltGroup, 47.0, 44.46, -1, true, true);
+  for (const bx of [40.5, 47.0, 53.5]) {
+    addBlock(busDealerBuiltGroup, 4.4, 0.07, 7.6, marbleMat, bx, 0.04, 37.8);
+  }
+
+  // South Central Plaza (between Dealer Motor & East Blvd)
+  addBlock(root, 22.0, 0.06, 15.0, parkGrassMat, 12.5, 0.01, 39.5);
+  addBlock(root, 8.0, 0.08, 8.0, sidewalkMat, 12.5, 0.02, 39.5);
+  addBlock(root, 1.8, 0.45, 0.6, woodDoorMat, 12.5, 0.25, 36.8, true);
+
+  // === ZONE 10: SOUTH TEST TRACK PIT BUILDING & LOGISTICS ===
+  addBlock(root, 80.0, 0.05, 8.5, asphaltMat, 8.0, 0.01, 57.5);
+  for (let x = -28; x <= 44; x += 6.0) {
+    addBlock(root, 3.0, 0.06, 0.22, stripeMat, x, 0.02, 57.5);
+  }
+  addBlock(root, 14.0, 0.08, 5.6, concreteMat, 8.0, 0.02, 63.4);
+  addBlock(root, 11.0, 3.4, 3.2, wallMat, 8.0, 1.7, 64.6, true);
+  addBlock(root, 11.8, 0.28, 4.4, stripeMat, 8.0, 3.55, 64.1);
+  addBlock(root, 9.8, 0.1, 0.36, coolLedMat, 8.0, 3.38, 62.3);
+  addFramedWindow(root, 3.4, 1.3, 5.5, 1.9, 62.98, false, true);
+  addDetailedDoor(root, 10.5, 62.98, -1, true, true);
+  // South-West Logistics Containers
+  addBlock(root, 6.5, 2.7, 2.8, blueMat, -49.0, 1.35, 56.5, true);
+  addBlock(root, 6.5, 2.7, 2.8, redMat, -40.5, 1.35, 60.5, true);
+
+  // Trees across Park & Suburbs
+  const addTree = (tx: number, tz: number) => {
+    addBlock(root, 0.48, 2.2, 0.48, trunkMat, tx, 1.1, tz, true);
+    addBlock(root, 2.3, 2.0, 2.3, canopyMat, tx, 2.9, tz);
+    addBlock(root, 1.6, 1.3, 1.6, canopyMat, tx, 4.2, tz);
+  };
+  const treeCoords: [number, number][] = [
+    [-16, -34], [-16, -45], [-8, -34], [10, -34], [18, -34], [18, -45],
+    [33, -15], [47, -15], [61, -15], [33, 19], [49, 19], [62, 19],
+    [5, 36], [20, 44], [-61, 36],
+  ];
+  for (const [tx, tz] of treeCoords) {
+    addTree(tx, tz);
+  }
+
+  // Street lamps & night emissive fixtures
+  const lampCoords: [number, number][] = [
+    [-22, 0.6], [-4, 0.6], [14, 0.6], [33, 0.6], [52, 0.6], [-42, 0.6],
+    [-22, -22.2], [1, -22.2], [23, -22.2], [-22, 23.8], [1, 23.8], [23, 23.8],
+  ];
+  for (const [lx, lz] of lampCoords) {
+    addBlock(root, 0.18, 4.2, 0.18, wallMat, lx, 2.1, lz, true);
+    addBlock(root, 0.18, 0.16, 0.9, wallMat, lx, 4.2, lz + 0.4);
+    addBlock(root, 0.36, 0.12, 0.42, lampBulbMat, lx, 4.1, lz + 0.75);
+  }
+
+  // 3D Landmark Building Signs (CanvasTexture when running in browser)
+  const paintSignCanvas = (
+    canvas: HTMLCanvasElement,
+    text: string,
+    bgHex: string,
+    accentHex: string,
+  ) => {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 42px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text.toUpperCase().slice(0, 26), canvas.width / 2, canvas.height / 2 + 2);
+  };
+
+  const addSign = (
+    text: string,
+    bgHex: string,
+    accentHex: string,
+    x: number,
+    y: number,
+    z: number,
+    ry = 0,
+    w = 5.4,
+    h = 1.25,
+    parent: THREE.Object3D = root,
+  ) => {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    paintSignCanvas(canvas, text, bgHex, accentHex);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    sign.position.set(x, y, z);
+    sign.rotation.y = ry;
+    parent.add(sign);
+    return { canvas, tex };
+  };
+
+  addSign('BENGKEL RESTORASI', '#0f172a', '#f59e0b', -12.5, 5.7, -0.7, 0, 6.2, 1.35);
+  const showroomSignObj = addSign(
+    'SHOWROOM OTOMOTIF',
+    '#0f172a',
+    '#38bdf8',
+    14.8,
+    5.75,
+    -0.7,
+    0,
+    7.2,
+    1.45,
+  );
+  addSign('TOKO SPAREPART', '#1e293b', '#3b82f6', -16.5, 4.45, 13.3, Math.PI, 4.8, 1.15);
+  addSign('PASAR MOBIL BEKAS', '#0f172a', '#10b981', -1.8, 3.65, 12.3, Math.PI, 5.0, 1.15);
+  addSign('KOMPLEK PERUMAHAN', '#1e293b', '#14b8a6', 44.0, 4.5, -1.2, 0, 5.8, 1.25);
+  addSign('LELANG ASET SITAAN', '#7f1d1d', '#fbbf24', -34.2, 4.6, 4.1, Math.PI / 2, 6.4, 1.25);
+  addSign('TAMAN KOTA & MONUMEN', '#14532d', '#86efac', 1.0, 3.2, -31.8, 0, 6.0, 1.2);
+  addSign('SPBU CUCI & SERVIS', '#064e3b', '#34d399', -45.0, 4.95, -34.7, Math.PI, 6.2, 1.2);
+  addSign('LINTASAN UJI COBA', '#0f172a', '#f59e0b', 8.0, 3.6, 52.2, Math.PI, 6.0, 1.2);
+
+  const motoSignObj = addSign('DEALER MOTOR', '#0f172a', '#3b82f6', -11.0, 5.1, 42.1, Math.PI, 6.8, 1.3, motoDealerBuiltGroup);
+  const truckSignObj = addSign('DEALER TRUK', '#0f172a', '#f59e0b', -46.5, 5.7, 44.2, Math.PI, 7.6, 1.35, truckDealerBuiltGroup);
+  const busSignObj = addSign('DEALER BUS', '#0f172a', '#10b981', 47.0, 6.1, 44.3, Math.PI, 7.6, 1.35, busDealerBuiltGroup);
+
+  const updateShowroomSign = (name: string, isVip: boolean) => {
+    if (showroomSignObj) {
+      paintSignCanvas(
+        showroomSignObj.canvas,
+        name,
+        isVip ? '#1e1b4b' : '#0f172a',
+        isVip ? '#fbbf24' : '#38bdf8',
+      );
+      showroomSignObj.tex.needsUpdate = true;
+    }
+    const branchBg = isVip ? '#1e1b4b' : '#0f172a';
+    if (motoSignObj) {
+      paintSignCanvas(motoSignObj.canvas, `MOTO ${name}`, branchBg, '#3b82f6');
+      motoSignObj.tex.needsUpdate = true;
+    }
+    if (truckSignObj) {
+      paintSignCanvas(truckSignObj.canvas, `TRUK ${name}`, branchBg, '#f59e0b');
+      truckSignObj.tex.needsUpdate = true;
+    }
+    if (busSignObj) {
+      paintSignCanvas(busSignObj.canvas, `BUS ${name}`, branchBg, '#10b981');
+      busSignObj.tex.needsUpdate = true;
+    }
+  };
+
+  const anchors: WorldAnchor[] = [
+    { id: 'parts_counter', label: 'Toko Sparepart & Alat', x: -16.5, z: 12.3, radius: 3.4 },
+    { id: 'office_desk', label: 'Meja Kantor & Keuangan', x: -4.2, z: -10.2, radius: 2.8 },
+    { id: 'build_showroom', label: 'Papan Konstruksi Showroom', x: 4.6, z: -2.5, radius: 3.0 },
+    { id: 'build_dealer_moto', label: 'Lahan Dealer Motor (Lv.2)', x: -20.0, z: 33.0, radius: 3.2 },
+    { id: 'build_dealer_truck', label: 'Lahan Dealer Truk (Lv.3)', x: -36.5, z: 33.0, radius: 3.2 },
+    { id: 'build_dealer_bus', label: 'Lahan Dealer Bus (Lv.4)', x: 36.5, z: 33.0, radius: 3.2 },
+    { id: 'market_booth', label: 'Loket Bursa Pasar Mobil', x: -1.8, z: 11.8, radius: 3.2 },
+    { id: 'spbu_wash', label: 'SPBU Cuci & Cek Cepat', x: -45.0, z: -38.5, radius: 4.5 },
+  ];
+
+  return {
+    root,
+    showroomEmptyLotGroup,
+    showroomBuiltBuildingGroup,
+    showroomVipGroup,
+    motoDealerEmptyGroup,
+    motoDealerBuiltGroup,
+    truckDealerEmptyGroup,
+    truckDealerBuiltGroup,
+    busDealerEmptyGroup,
+    busDealerBuiltGroup,
+    updateShowroomSign,
+    nightLampMats,
+    staticColliders,
+    worldBounds: WORLD_BOUNDS,
+    workshopSpots: WORKSHOP_PARKING_SPOTS,
+    showroomSpots: SHOWROOM_PARKING_SPOTS,
+    motoDealerSpots: MOTO_DEALER_SPOTS,
+    truckDealerSpots: TRUCK_DEALER_SPOTS,
+    busDealerSpots: BUS_DEALER_SPOTS,
+    marketSpots: MARKET_PARKING_SPOTS,
+    neighborhoodCarSpots: NEIGHBORHOOD_CAR_SPOTS,
+    auctionCarSpots: AUCTION_CAR_SPOTS,
+    anchors,
+    partsClerkSpot: { x: -16.5, z: 14.3, ry: Math.PI },
+    spbuClerkSpot: { x: -43.2, z: -39.5, ry: -Math.PI / 2 },
+    marketDealerSpot: { x: -1.8, z: 12.1, ry: Math.PI },
+    auctioneerSpot: { x: -52.5, z: -7.5, ry: Math.PI / 2 },
+    mechanicStaffSpot: { x: -17.2, z: -12.6, ry: 0.4 },
+    salesStaffSpot: { x: 7.2, z: -2.4, ry: 0 },
+  };
+}
