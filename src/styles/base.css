@@ -43,6 +43,7 @@ body.in-game-mode,
 html:has(body.in-game-mode),
 body.in-game-mode #app {
   height: 100dvh;
+  height: -webkit-fill-available;
   overflow: hidden;
   user-select: none;
 }
@@ -80,6 +81,10 @@ body.in-game-mode #hotspots-layer {
 
 #hotspots-layer.negotiating-front {
   z-index: 86;
+}
+
+#hotspots-layer.negotiating-front .world-label {
+  display: none !important;
 }
 
 .hotspot-btn {

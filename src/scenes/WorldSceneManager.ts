@@ -713,6 +713,7 @@ export class WorldSceneManager {
   startNegotiationFocus(npcTargetId: string, mood: NpcAnimationMood = 'talking'): void {
     this.activeNegotiationNpcId = npcTargetId;
     this.negotiationMood = mood;
+    this.clearFloatingLabels();
     const rig = this.negotiableNpcsById.get(npcTargetId);
     if (rig) {
       const npcPos = rig.root.position;
@@ -2113,6 +2114,7 @@ export class WorldSceneManager {
             );
           }
         } else if (this.activeNegotiationNpcId) {
+          this.clearFloatingLabels();
           this.cameraRig.camera.position.lerp(
             this.negoCamPos,
             1 - Math.exp(-dt * 8),

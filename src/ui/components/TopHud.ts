@@ -2,8 +2,8 @@ import type { SoundEngine } from '@/audio/SoundEngine';
 import type { GameSession } from '@/core/GameSession';
 import type { AppView } from '@/core/Types';
 import {
+  canShowFullscreenControl,
   isCurrentlyFullscreen,
-  isFullscreenSupported,
   toggleBrowserFullscreen,
 } from '@/mobile/DisplayAndInstallService';
 import { renderIcon } from '@/ui/icons';
@@ -15,6 +15,7 @@ export interface TopHudCallbacks {
   onBackToMenu: () => void;
   onOpenSettings: () => void;
   onNextDay: () => void;
+  onShowIosFullscreenGuide?: () => void;
 }
 
 export class TopHud {
@@ -57,7 +58,7 @@ export class TopHud {
         </button>
         <button type="button" class="btn btn-info" id="hud-next-day">${renderIcon('nextDay', 15)}<span>Hari +1</span></button>
         ${
-          isFullscreenSupported()
+          canShowFullscreenControl()
             ? `<button type="button" class="btn" id="hud-fullscreen-btn" aria-label="Layar Penuh" title="Layar Penuh">${renderIcon('maximize', 16)}</button>`
             : ''
         }
@@ -99,7 +100,11 @@ export class TopHud {
     if (fsBtn) {
       fsBtn.addEventListener('click', () => {
         this.sfx.play('click');
-        toggleBrowserFullscreen();
+        const mode = toggleBrowserFullscreen();
+        this.refreshFullscreenButton();
+        if (mode === 'ios_guide') {
+          this.callbacks.onShowIosFullscreenGuide?.();
+        }
       });
       const syncFsIcon = () => this.refreshFullscreenButton();
       document.addEventListener('fullscreenchange', syncFsIcon);

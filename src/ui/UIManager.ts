@@ -176,6 +176,7 @@ export class UIManager {
         void this.flushAutoSave().then(() => this.showMainMenu());
       },
       onOpenSettings: () => this.openSettings(),
+      onShowIosFullscreenGuide: () => this.openIosFullscreenModal(),
       onNextDay: () => {
         this.exitDrivingCleanly();
         const res = this.session.advanceDay();
@@ -495,6 +496,25 @@ export class UIManager {
 
     card.querySelector('#ahs-close')?.addEventListener('click', () => this.modal.close());
     card.querySelector('#ahs-ok')?.addEventListener('click', () => this.modal.close());
+  }
+
+  private openIosFullscreenModal(): void {
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div class="modal-title">Layar Penuh di iPhone / iPad</div>
+        <button type="button" class="modal-close" id="iosfs-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+      </div>
+      <p class="panel-sub" style="line-height:1.45;">
+        Safari iOS membatasi tombol fullscreen otomatis dari web, namun Anda dapat langsung membuat tampilan layar penuh lewat dua cara cepat:
+      </p>
+      <ol class="panel-sub" style="line-height:1.45; padding-left:16px; display:flex; flex-direction:column; gap:5px;">
+        <li><strong>Di Safari langsung:</strong> Ketuk ikon menu di bilah alamat (<code>aA</code> / ikon menu halaman) lalu pilih <strong>Sembunyikan Toolbar</strong>.</li>
+        <li><strong>Layar penuh permanen tanpa bilah:</strong> Ketuk tombol <strong>Bagikan</strong> (Share) lalu pilih <strong>Tambah ke Layar Utama</strong>, lalu buka game dari ikon tersebut.</li>
+      </ol>
+      <button type="button" class="btn btn-primary btn-block" id="iosfs-ok">Mengerti</button>
+    `);
+    card.querySelector('#iosfs-close')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#iosfs-ok')?.addEventListener('click', () => this.modal.close());
   }
 
   private async handleApkDownloadRequest(): Promise<void> {

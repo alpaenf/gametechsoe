@@ -16,6 +16,16 @@ type FullscreenDocument = Document & {
 
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let hooksInitialized = false;
+let iosImmersiveActive = false;
+
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
 
 export function initPwaAndInstallHooks(): void {
   if (hooksInitialized || typeof window === 'undefined') return;
@@ -45,45 +55,72 @@ export function isFullscreenSupported(): boolean {
   return Boolean(document.fullscreenEnabled || el.webkitRequestFullscreen);
 }
 
+export function canShowFullscreenControl(): boolean {
+  if (Capacitor.isNativePlatform()) return false;
+  if (isFullscreenSupported()) return true;
+  return isIosDevice() && !isStandaloneInstalled();
+}
+
 export function isCurrentlyFullscreen(): boolean {
   if (typeof document === 'undefined') return false;
   const doc = document as FullscreenDocument;
-  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  return Boolean(
+    doc.fullscreenElement || doc.webkitFullscreenElement || iosImmersiveActive,
+  );
 }
 
 /**
  * Must be invoked directly inside a user click/tap handler so mobile Chrome
  * preserves user activation for Fullscreen + Landscape orientation lock.
+ * On iOS Safari (where requestFullscreen is restricted), minimizes browser bar via scroll.
  */
 export function enterBrowserFullscreen(): void {
-  if (!isFullscreenSupported() || isCurrentlyFullscreen()) return;
+  if (Capacitor.isNativePlatform()) return;
   const el = document.documentElement as FullscreenRootEl;
 
-  try {
-    if (el.requestFullscreen) {
-      const req = el.requestFullscreen({ navigationUI: 'hide' });
-      void Promise.resolve(req)
-        .then(() => {
-          const orientation = screen.orientation as ScreenOrientation & {
-            lock?: (lockType: string) => Promise<void>;
-          };
-          if (orientation && typeof orientation.lock === 'function') {
-            return orientation.lock('landscape').catch(() => {});
-          }
-          return undefined;
-        })
-        .catch(() => {});
-    } else if (el.webkitRequestFullscreen) {
-      el.webkitRequestFullscreen();
+  if (isFullscreenSupported()) {
+    if (isCurrentlyFullscreen()) return;
+    try {
+      if (el.requestFullscreen) {
+        const req = el.requestFullscreen({ navigationUI: 'hide' });
+        void Promise.resolve(req)
+          .then(() => {
+            const orientation = screen.orientation as ScreenOrientation & {
+              lock?: (lockType: string) => Promise<void>;
+            };
+            if (orientation && typeof orientation.lock === 'function') {
+              return orientation.lock('landscape').catch(() => {});
+            }
+            return undefined;
+          })
+          .catch(() => {});
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch {
+      // Ignore when browser policy disallows fullscreen
     }
-  } catch {
-    // Ignore when browser policy disallows fullscreen
+    return;
+  }
+
+  if (isIosDevice()) {
+    iosImmersiveActive = true;
+    document.body.classList.add('ios-immersive');
+    try {
+      window.scrollTo(0, 1);
+    } catch {
+      // Ignore
+    }
   }
 }
 
 export function exitBrowserFullscreen(): void {
-  if (!isCurrentlyFullscreen()) return;
+  if (iosImmersiveActive) {
+    iosImmersiveActive = false;
+    document.body.classList.remove('ios-immersive');
+  }
   const doc = document as FullscreenDocument;
+  if (!doc.fullscreenElement && !doc.webkitFullscreenElement) return;
   try {
     if (doc.exitFullscreen) {
       void doc.exitFullscreen().catch(() => {});
@@ -95,12 +132,17 @@ export function exitBrowserFullscreen(): void {
   }
 }
 
-export function toggleBrowserFullscreen(): void {
+export function toggleBrowserFullscreen(): 'native' | 'ios_guide' {
   if (isCurrentlyFullscreen()) {
     exitBrowserFullscreen();
-  } else {
-    enterBrowserFullscreen();
+    return 'native';
   }
+  if (isFullscreenSupported()) {
+    enterBrowserFullscreen();
+    return 'native';
+  }
+  enterBrowserFullscreen();
+  return isIosDevice() && !isStandaloneInstalled() ? 'ios_guide' : 'native';
 }
 
 export function isStandaloneInstalled(): boolean {
