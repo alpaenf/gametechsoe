@@ -99,7 +99,10 @@ export class UIManager {
   private driveRecallBtn: HTMLButtonElement | null = null;
   private lastDrivenVehicleId: string | null = null;
   private activeTarget: InteractionTarget | null = null;
+  private readonly driveHoldResetters: Array<() => void> = [];
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
+  private readonly onWindowBlurBound: () => void;
+  private readonly onDocVisibilityBound: () => void;
 
   private saveTimer: number | null = null;
   private uiSyncInterval: number | null = null;
@@ -300,7 +303,14 @@ export class UIManager {
     };
 
     window.addEventListener('keydown', this.onKeyDownBound);
+    this.onWindowBlurBound = () => this.resetAllTouchInputs();
+    this.onDocVisibilityBound = () => {
+      if (document.hidden) this.resetAllTouchInputs();
+    };
+    window.addEventListener('blur', this.onWindowBlurBound);
+    document.addEventListener('visibilitychange', this.onDocVisibilityBound);
     window.addEventListener('pagehide', () => {
+      this.resetAllTouchInputs();
       if (this.inGame) void this.flushAutoSave();
     });
   }
@@ -751,9 +761,18 @@ export class UIManager {
     return wrap;
   }
 
+  private resetAllTouchInputs(): void {
+    this.joystick.reset();
+    for (const resetBtn of this.driveHoldResetters) {
+      resetBtn();
+    }
+    this.worldSceneOrNull?.drive.setTouchControls({ throttle: 0, steer: 0 });
+  }
+
   private buildDriveControls(): HTMLElement {
     const wrap = document.createElement('div');
     wrap.id = 'drive-hud-controls';
+    this.driveHoldResetters.length = 0;
 
     const leftGroup = document.createElement('div');
     leftGroup.className = 'drive-pad-group';
@@ -770,29 +789,87 @@ export class UIManager {
       btn.className = `btn ${className}`;
       btn.setAttribute('aria-label', label);
       btn.innerHTML = html;
+
+      const heldPointers = new Set<number>();
+      const releaseAll = () => {
+        if (heldPointers.size === 0) return;
+        for (const pid of heldPointers) {
+          try {
+            if (btn.hasPointerCapture?.(pid)) {
+              btn.releasePointerCapture(pid);
+            }
+          } catch {
+            // Ignore stale pointer id
+          }
+        }
+        heldPointers.clear();
+        btn.classList.remove('is-pressed');
+        onUp();
+      };
+
+      const releaseOne = (e: PointerEvent) => {
+        if (!heldPointers.has(e.pointerId)) return;
+        heldPointers.delete(e.pointerId);
+        try {
+          if (btn.hasPointerCapture?.(e.pointerId)) {
+            btn.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore stale pointer id
+        }
+        if (heldPointers.size === 0) {
+          btn.classList.remove('is-pressed');
+          onUp();
+        }
+      };
+
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
       btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
         e.stopPropagation();
+        heldPointers.add(e.pointerId);
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore when synthetic environment lacks pointer capture
+        }
+        btn.classList.add('is-pressed');
         onDown();
       });
-      btn.addEventListener('pointerup', onUp);
-      btn.addEventListener('pointerleave', onUp);
-      btn.addEventListener('pointercancel', onUp);
+      btn.addEventListener('pointerup', releaseOne);
+      btn.addEventListener('pointercancel', releaseOne);
+      btn.addEventListener('lostpointercapture', releaseOne);
+      btn.addEventListener('pointerleave', (e) => {
+        if (!btn.hasPointerCapture?.(e.pointerId)) {
+          releaseOne(e);
+        }
+      });
+
+      this.driveHoldResetters.push(releaseAll);
       return btn;
+    };
+
+    const syncSteer = () => {
+      const left = steerLeft.classList.contains('is-pressed');
+      const right = steerRight.classList.contains('is-pressed');
+      this.worldScene.drive.setTouchControls({
+        steer: left === right ? 0 : right ? 1 : -1,
+      });
     };
 
     const steerLeft = makeHoldBtn(
       'btn-steer',
       renderIcon('left', 22),
       'Belok Kiri',
-      () => this.worldScene.drive.setTouchControls({ steer: -1 }),
-      () => this.worldScene.drive.setTouchControls({ steer: 0 }),
+      syncSteer,
+      syncSteer,
     );
     const steerRight = makeHoldBtn(
       'btn-steer',
       renderIcon('right', 22),
       'Belok Kanan',
-      () => this.worldScene.drive.setTouchControls({ steer: 1 }),
-      () => this.worldScene.drive.setTouchControls({ steer: 0 }),
+      syncSteer,
+      syncSteer,
     );
     leftGroup.append(steerLeft, steerRight);
 
@@ -854,19 +931,27 @@ export class UIManager {
 
     const pedalRow = document.createElement('div');
     pedalRow.className = 'drive-pad-group';
+    const syncThrottle = () => {
+      const braking = brakeBtn.classList.contains('is-pressed');
+      const gassing = gasBtn.classList.contains('is-pressed');
+      this.worldScene.drive.setTouchControls({
+        throttle: braking ? -1 : gassing ? 1 : 0,
+      });
+    };
+
     const brakeBtn = makeHoldBtn(
       'btn-pedal btn-danger',
       'REM',
       'Rem atau Mundur',
-      () => this.worldScene.drive.setTouchControls({ throttle: -1 }),
-      () => this.worldScene.drive.setTouchControls({ throttle: 0 }),
+      syncThrottle,
+      syncThrottle,
     );
     const gasBtn = makeHoldBtn(
       'btn-pedal btn-positive',
       'GAS',
       'Gas Maju',
-      () => this.worldScene.drive.setTouchControls({ throttle: 1 }),
-      () => this.worldScene.drive.setTouchControls({ throttle: 0 }),
+      syncThrottle,
+      syncThrottle,
     );
     pedalRow.append(brakeBtn, gasBtn);
 
@@ -912,6 +997,7 @@ export class UIManager {
   }
 
   private exitDrivingCleanly(): void {
+    this.resetAllTouchInputs();
     if (!this.worldSceneOrNull) return;
     const wasTestDrive = this.worldSceneOrNull.isTestDriving();
     const returnCb = this.testDriveOnReturn;
@@ -1611,6 +1697,8 @@ export class UIManager {
 
   dispose(): void {
     window.removeEventListener('keydown', this.onKeyDownBound);
+    window.removeEventListener('blur', this.onWindowBlurBound);
+    document.removeEventListener('visibilitychange', this.onDocVisibilityBound);
     this.stopUiSyncLoop();
     this.stopTestDriveTimer();
     this.sfx.stopEngineLoop();

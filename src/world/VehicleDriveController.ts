@@ -29,6 +29,8 @@ export class VehicleDriveController {
 
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onKeyUpBound: (e: KeyboardEvent) => void;
+  private readonly onBlurBound: () => void;
+  private readonly onVisibilityBound: () => void;
 
   constructor() {
     this.onKeyDownBound = (e) => {
@@ -37,9 +39,19 @@ export class VehicleDriveController {
     this.onKeyUpBound = (e) => {
       this.keys.delete(e.code);
     };
+    this.onBlurBound = () => {
+      this.keys.clear();
+      this.throttleInput = 0;
+      this.steerInput = 0;
+    };
+    this.onVisibilityBound = () => {
+      if (document.hidden) this.onBlurBound();
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDownBound);
       window.addEventListener('keyup', this.onKeyUpBound);
+      window.addEventListener('blur', this.onBlurBound);
+      document.addEventListener('visibilitychange', this.onVisibilityBound);
     }
   }
 
@@ -170,6 +182,8 @@ export class VehicleDriveController {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.onKeyDownBound);
       window.removeEventListener('keyup', this.onKeyUpBound);
+      window.removeEventListener('blur', this.onBlurBound);
+      document.removeEventListener('visibilitychange', this.onVisibilityBound);
     }
   }
 }

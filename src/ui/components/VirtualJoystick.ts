@@ -2,6 +2,7 @@ export type JoystickChangeHandler = (x: number, y: number) => void;
 
 /**
  * Multi-touch safe virtual thumbstick for mobile landscape walking controls.
+ * Prevents stuck movement on Android long-press, pointer cancellation, or app blur.
  */
 export class VirtualJoystick {
   private readonly el: HTMLElement;
@@ -23,11 +24,18 @@ export class VirtualJoystick {
     this.knob.className = 'joystick-knob';
     this.el.appendChild(this.knob);
 
+    this.el.addEventListener('contextmenu', (e) => e.preventDefault());
+
     this.el.addEventListener('pointerdown', (e) => {
       if (this.activePointerId !== null) return;
+      e.preventDefault();
       e.stopPropagation();
       this.activePointerId = e.pointerId;
-      this.el.setPointerCapture(e.pointerId);
+      try {
+        this.el.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable in synthetic tests
+      }
       const rect = this.el.getBoundingClientRect();
       this.centerX = rect.left + rect.width / 2;
       this.centerY = rect.top + rect.height / 2;
@@ -36,19 +44,26 @@ export class VirtualJoystick {
 
     this.el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.activePointerId) return;
+      e.preventDefault();
       e.stopPropagation();
       this.updateFromClient(e.clientX, e.clientY);
     });
 
     const release = (e: PointerEvent) => {
       if (e.pointerId !== this.activePointerId) return;
-      this.activePointerId = null;
-      this.knob.style.transform = 'translate3d(0, 0, 0)';
-      this.onChange(0, 0);
+      this.reset();
     };
 
     this.el.addEventListener('pointerup', release);
     this.el.addEventListener('pointercancel', release);
+    this.el.addEventListener('lostpointercapture', release);
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('blur', () => this.reset());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) this.reset();
+      });
+    }
   }
 
   getElement(): HTMLElement {
@@ -69,7 +84,17 @@ export class VirtualJoystick {
   }
 
   reset(): void {
+    const pid = this.activePointerId;
     this.activePointerId = null;
+    if (pid !== null) {
+      try {
+        if (this.el.hasPointerCapture?.(pid)) {
+          this.el.releasePointerCapture(pid);
+        }
+      } catch {
+        // Ignore stale pointer id
+      }
+    }
     this.knob.style.transform = 'translate3d(0, 0, 0)';
     this.onChange(0, 0);
   }

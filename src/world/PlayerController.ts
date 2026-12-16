@@ -68,6 +68,8 @@ export class PlayerController {
 
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onKeyUpBound: (e: KeyboardEvent) => void;
+  private readonly onBlurBound: () => void;
+  private readonly onVisibilityBound: () => void;
 
   constructor() {
     this.rig = createCharacterRig({
@@ -90,9 +92,19 @@ export class PlayerController {
     this.onKeyUpBound = (e) => {
       this.keysPressed.delete(e.code);
     };
+    this.onBlurBound = () => {
+      this.keysPressed.clear();
+      this.moveInputX = 0;
+      this.moveInputY = 0;
+    };
+    this.onVisibilityBound = () => {
+      if (document.hidden) this.onBlurBound();
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDownBound);
       window.addEventListener('keyup', this.onKeyUpBound);
+      window.addEventListener('blur', this.onBlurBound);
+      document.addEventListener('visibilitychange', this.onVisibilityBound);
     }
   }
 
@@ -168,6 +180,8 @@ export class PlayerController {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.onKeyDownBound);
       window.removeEventListener('keyup', this.onKeyUpBound);
+      window.removeEventListener('blur', this.onBlurBound);
+      document.removeEventListener('visibilitychange', this.onVisibilityBound);
     }
   }
 }
