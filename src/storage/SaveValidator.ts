@@ -221,14 +221,24 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
     vehicles,
     marketListings,
     neighborhoodListings: Array.isArray(raw.neighborhoodListings)
-      ? (raw.neighborhoodListings as GameState['neighborhoodListings']).filter(
-          (n) => isRecord(n) && isRecord(n.vehicle),
-        )
+      ? raw.neighborhoodListings
+          .filter((n): n is Record<string, unknown> => isRecord(n) && isRecord(n.vehicle))
+          .map((n) => {
+            const v = normalizeVehicle(n.vehicle);
+            if (!v) return null;
+            return { ...n, vehicle: v } as GameState['neighborhoodListings'][number];
+          })
+          .filter((n): n is GameState['neighborhoodListings'][number] => n !== null)
       : [],
     auctionLots: Array.isArray(raw.auctionLots)
-      ? (raw.auctionLots as GameState['auctionLots']).filter(
-          (a) => isRecord(a) && isRecord(a.vehicle),
-        )
+      ? raw.auctionLots
+          .filter((a): a is Record<string, unknown> => isRecord(a) && isRecord(a.vehicle))
+          .map((a) => {
+            const v = normalizeVehicle(a.vehicle);
+            if (!v) return null;
+            return { ...a, vehicle: v } as GameState['auctionLots'][number];
+          })
+          .filter((a): a is GameState['auctionLots'][number] => a !== null)
       : [],
     spareparts,
     tools: Array.isArray(raw.tools)

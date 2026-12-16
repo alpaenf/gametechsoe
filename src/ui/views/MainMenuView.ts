@@ -314,27 +314,43 @@ export function renderMainMenu(
     });
   });
 
-  const setLoadingState = (btn: HTMLButtonElement | null, loadingText: string) => {
-    if (!btn) return;
+  const setLoadingState = (
+    btn: HTMLButtonElement | null,
+    loadingText: string,
+  ): (() => void) => {
+    if (!btn) return () => {};
     btn.disabled = true;
     const span = btn.querySelector('span');
+    const prev = span ? span.textContent ?? '' : btn.textContent ?? '';
     if (span) {
       span.textContent = loadingText;
     } else {
       btn.textContent = loadingText;
     }
+    return () => {
+      btn.disabled = false;
+      if (span) {
+        span.textContent = prev;
+      } else {
+        btn.textContent = prev;
+      }
+    };
   };
 
-  const triggerContinue = (sourceBtn: HTMLButtonElement | null) => {
+  const triggerContinue = async (sourceBtn: HTMLButtonElement | null) => {
     sfx.play('click');
     enterBrowserFullscreen();
-    setLoadingState(sourceBtn, 'Memuat Simulator 3D...');
-    void callbacks.onContinue();
+    const restoreBtn = setLoadingState(sourceBtn, 'Memuat Simulator 3D...');
+    try {
+      await callbacks.onContinue();
+    } catch {
+      restoreBtn();
+    }
   };
 
   const triggerPrimaryAction = (sourceBtn: HTMLButtonElement | null) => {
     if (meta) {
-      triggerContinue(sourceBtn);
+      void triggerContinue(sourceBtn);
     } else {
       sfx.play('click');
       callbacks.onNewGame();
@@ -342,7 +358,7 @@ export function renderMainMenu(
   };
 
   root.querySelector<HTMLButtonElement>('#menu-continue')?.addEventListener('click', (e) => {
-    triggerContinue(e.currentTarget as HTMLButtonElement);
+    void triggerContinue(e.currentTarget as HTMLButtonElement);
   });
 
   root.querySelector<HTMLButtonElement>('#menu-play')?.addEventListener('click', () => {

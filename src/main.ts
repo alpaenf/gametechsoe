@@ -51,10 +51,23 @@ async function bootstrap(): Promise<void> {
 
   const loadWorldScene = async (): Promise<WorldSceneManager> => {
     if (mountedScene) return mountedScene;
-    const mod = await import('./scenes/WorldSceneManager');
-    mountedScene = new mod.WorldSceneManager(canvasContainer, hotspotsLayer);
-    mountedScene.start();
-    return mountedScene;
+    try {
+      const mod = await import('./scenes/WorldSceneManager');
+      mountedScene = new mod.WorldSceneManager(canvasContainer, hotspotsLayer);
+      mountedScene.start();
+      return mountedScene;
+    } catch (err) {
+      try {
+        const key = 'ae_chunk_reloaded';
+        if (!window.sessionStorage.getItem(key)) {
+          window.sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+      } catch {
+        // Ignore sessionStorage restrictions in private mode
+      }
+      throw err;
+    }
   };
 
   const ui = new UIManager(

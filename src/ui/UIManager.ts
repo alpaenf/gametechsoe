@@ -346,26 +346,31 @@ export class UIManager {
   private async ensureWorldScene(): Promise<WorldSceneManager> {
     if (this.worldSceneOrNull) return this.worldSceneOrNull;
     if (!this.worldScenePromise) {
-      this.worldScenePromise = this.loadWorldScene().then((scene) => {
-        scene.setOnProximityTargetChange((target) => {
-          this.activeTarget = target;
-          this.refreshInteractButton();
+      this.worldScenePromise = this.loadWorldScene()
+        .then((scene) => {
+          scene.setOnProximityTargetChange((target) => {
+            this.activeTarget = target;
+            this.refreshInteractButton();
+          });
+          scene.setOnTimeUpdate((snap) => {
+            if (this.inGame) {
+              this.hud.updateTime(snap);
+              this.smartphone.updateTime(snap);
+            }
+          });
+          this.worldSceneOrNull = scene;
+          return scene;
+        })
+        .catch((err) => {
+          this.worldScenePromise = null;
+          throw err;
         });
-        scene.setOnTimeUpdate((snap) => {
-          if (this.inGame) {
-            this.hud.updateTime(snap);
-            this.smartphone.updateTime(snap);
-          }
-        });
-        this.worldSceneOrNull = scene;
-        return scene;
-      });
     }
     return this.worldScenePromise;
   }
 
   private preloadWorldScene(): void {
-    void this.ensureWorldScene();
+    void this.ensureWorldScene().catch(() => {});
   }
 
   isInGameSession(): boolean {
@@ -423,14 +428,22 @@ export class UIManager {
     renderMainMenu(this.uiRoot, this.sfx, {
       savedMeta: autoMeta,
       onContinue: async () => {
-        const saved = await this.storage.loadSave(DEFAULT_SAVE_SLOT);
-        if (saved) {
-          this.session.store.replaceState(saved, 'storage:continue');
-          this.session.marketplace.ensureListingsPopulated();
-          this.session.neighborhood.ensureListingsPopulated();
-          this.session.auction.ensureLotsPopulated();
+        try {
+          const saved = await this.storage.loadSave(DEFAULT_SAVE_SLOT);
+          if (saved) {
+            this.session.store.replaceState(saved, 'storage:continue');
+            this.session.marketplace.ensureListingsPopulated();
+            this.session.neighborhood.ensureListingsPopulated();
+            this.session.auction.ensureLotsPopulated();
+          }
+          await this.enterGame();
+        } catch (err) {
+          this.session.bus.emit('toast:show', {
+            message: 'Gagal memuat game 3D. Silakan coba ketuk ulang.',
+            level: 'error',
+          });
+          throw err;
         }
-        await this.enterGame();
       },
       onNewGame: () => {
         this.preloadWorldScene();
@@ -540,10 +553,21 @@ export class UIManager {
       }
       const input = card.querySelector<HTMLInputElement>('#sn-input');
       const chosen = input?.value ?? '';
-      this.session.startNewGame(chosen);
-      await this.flushAutoSave();
-      await this.enterGame();
-      this.modal.close();
+      try {
+        this.session.startNewGame(chosen);
+        await this.flushAutoSave();
+        this.modal.close();
+        await this.enterGame();
+      } catch {
+        if (startBtn) {
+          startBtn.disabled = false;
+          startBtn.textContent = 'Mulai Bisnis Sekarang';
+        }
+        this.session.bus.emit('toast:show', {
+          message: 'Gagal memulai dunia 3D. Silakan coba ketuk ulang.',
+          level: 'error',
+        });
+      }
     };
 
     card.querySelector('#sn-close')?.addEventListener('click', () => this.modal.close());
@@ -565,46 +589,51 @@ export class UIManager {
     if (this.enteringGame) return;
     this.enteringGame = true;
     try {
+      document.body.classList.add('in-game-mode');
       const scene = await this.ensureWorldScene();
       scene.resume();
-      document.body.classList.add('in-game-mode');
+      scene.resize();
       this.inGame = true;
-    const state = this.session.store.getState();
-    this.sfx.enabled = state.settings.sound;
-    scene.setQuality(state.settings.quality);
-    scene.syncWorldState(state);
-    scene.teleportPlayerTo('workshop');
+      const state = this.session.store.getState();
+      this.sfx.enabled = state.settings.sound;
+      scene.setQuality(state.settings.quality);
+      scene.syncWorldState(state);
+      scene.teleportPlayerTo('workshop');
 
-    this.uiRoot.className = 'in-game';
-    this.uiRoot.innerHTML = '';
+      this.uiRoot.className = 'in-game';
+      this.uiRoot.innerHTML = '';
 
-    this.stageEl = document.createElement('main');
-    this.stageEl.id = 'main-stage';
+      this.stageEl = document.createElement('main');
+      this.stageEl.id = 'main-stage';
 
-    this.simControlsEl = this.buildSimulatorControls();
-    this.driveControlsEl = this.buildDriveControls();
+      this.simControlsEl = this.buildSimulatorControls();
+      this.driveControlsEl = this.buildDriveControls();
 
-    this.testDriveBannerEl = document.createElement('div');
-    this.testDriveBannerEl.className = 'testdrive-banner';
-    this.testDriveBannerEl.style.display = 'none';
+      this.testDriveBannerEl = document.createElement('div');
+      this.testDriveBannerEl.className = 'testdrive-banner';
+      this.testDriveBannerEl.style.display = 'none';
 
-    this.uiRoot.append(
-      this.hud.getElement(),
-      this.minimap.getElement(),
-      this.testDriveBannerEl,
-      this.stageEl,
-      this.bottomBar.getElement(),
-      this.simControlsEl,
-      this.driveControlsEl,
-      this.smartphone.getElement(),
-    );
+      this.uiRoot.append(
+        this.hud.getElement(),
+        this.minimap.getElement(),
+        this.testDriveBannerEl,
+        this.stageEl,
+        this.bottomBar.getElement(),
+        this.simControlsEl,
+        this.driveControlsEl,
+        this.smartphone.getElement(),
+      );
 
-    this.startUiSyncLoop();
-    this.navigate('explore');
+      this.startUiSyncLoop();
+      this.navigate('explore');
 
       if (!state.settings.tutorialCompleted) {
         openTutorialModal(this.session, this.sfx, this.modal);
       }
+    } catch (err) {
+      document.body.classList.remove('in-game-mode');
+      this.inGame = false;
+      throw err;
     } finally {
       this.enteringGame = false;
     }

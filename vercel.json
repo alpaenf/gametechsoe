@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!downloads/).*)",
+      "source": "/((?!assets/|downloads/|images/|favicon\\.png|apple-touch-icon\\.png|icon-512\\.png|manifest\\.webmanifest|sw\\.js).*)",
       "destination": "/index.html"
     }
   ]
