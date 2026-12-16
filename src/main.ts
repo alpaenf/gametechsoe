@@ -5,12 +5,14 @@ import './styles/mobile-landscape.css';
 import { SoundEngine } from './audio/SoundEngine';
 import { GameSession } from './core/GameSession';
 import { initCapacitorBridge } from './mobile/CapacitorBridge';
+import { initPwaAndInstallHooks } from './mobile/DisplayAndInstallService';
 import type { WorldSceneManager } from './scenes/WorldSceneManager';
 import { IndexedDbStorage } from './storage/IndexedDbStorage';
 import { PreferencesStorage } from './storage/PreferencesStorage';
 import { UIManager } from './ui/UIManager';
 
 async function bootstrap(): Promise<void> {
+  initPwaAndInstallHooks();
   const canvasContainer = document.getElementById('canvas-container');
   const hotspotsLayer = document.getElementById('hotspots-layer');
   const uiRoot = document.getElementById('ui-root');

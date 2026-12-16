@@ -9,6 +9,10 @@ import {
   resolveApkAvailability,
   triggerApkDownload,
 } from '@/mobile/ApkDownloadService';
+import {
+  enterBrowserFullscreen,
+  promptAddToHomeScreen,
+} from '@/mobile/DisplayAndInstallService';
 import { triggerHaptic } from '@/mobile/HapticsBridge';
 import type {
   InteractionTarget,
@@ -428,7 +432,42 @@ export class UIManager {
       },
       onOpenSettings: () => this.openSettings(),
       onDownloadApk: () => this.handleApkDownloadRequest(),
+      onAddHomeScreen: () => this.handleAddHomeScreenRequest(),
     });
+  }
+
+  private async handleAddHomeScreenRequest(): Promise<void> {
+    const outcome = await promptAddToHomeScreen();
+    if (outcome === 'accepted') {
+      this.session.bus.emit('toast:show', {
+        message: 'Aplikasi berhasil ditambahkan ke halaman depan perangkat!',
+        level: 'success',
+      });
+      void this.showMainMenu();
+      return;
+    }
+    if (outcome === 'dismissed') {
+      return;
+    }
+
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div class="modal-title">Tambahkan ke Halaman Depan</div>
+        <button type="button" class="modal-close" id="ahs-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
+      </div>
+      <p class="panel-sub" style="line-height:1.5;">
+        Pasang Automotive Empire ke layar utama agar terbuka layar penuh otomatis tanpa bilah alamat browser:
+      </p>
+      <ol class="panel-sub" style="line-height:1.55; padding-left:18px; display:flex; flex-direction:column; gap:6px;">
+        <li><strong>Android Chrome / Edge:</strong> Ketuk ikon menu browser (<code>&#8942;</code>) lalu pilih <strong>Tambahkan ke layar utama</strong> atau <strong>Instal aplikasi</strong>.</li>
+        <li><strong>iPhone / iPad Safari:</strong> Ketuk tombol <strong>Bagikan</strong> lalu pilih <strong>Tambah ke Layar Utama</strong>.</li>
+        <li><strong>Atau di dalam game:</strong> Ketuk ikon <strong>Layar Penuh</strong> di kanan atas HUD untuk menghilangkan bilah browser saat bermain.</li>
+      </ol>
+      <button type="button" class="btn btn-primary btn-block" id="ahs-ok">Mengerti</button>
+    `);
+
+    card.querySelector('#ahs-close')?.addEventListener('click', () => this.modal.close());
+    card.querySelector('#ahs-ok')?.addEventListener('click', () => this.modal.close());
   }
 
   private async handleApkDownloadRequest(): Promise<void> {
@@ -500,11 +539,13 @@ export class UIManager {
     card.querySelector('#sn-close')?.addEventListener('click', () => this.modal.close());
     card.querySelector('#sn-start')?.addEventListener('click', () => {
       this.sfx.play('cash');
+      enterBrowserFullscreen();
       void launch();
     });
     card.querySelector<HTMLInputElement>('#sn-input')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         this.sfx.play('cash');
+        enterBrowserFullscreen();
         void launch();
       }
     });

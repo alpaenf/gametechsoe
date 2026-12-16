@@ -2,6 +2,10 @@ import { Capacitor } from '@capacitor/core';
 import type { SoundEngine } from '@/audio/SoundEngine';
 import { STARTING_CAPITAL_IDR } from '@/core/GameStore';
 import type { VehicleCategory } from '@/core/Types';
+import {
+  enterBrowserFullscreen,
+  isStandaloneInstalled,
+} from '@/mobile/DisplayAndInstallService';
 import type { SaveSlotMetadata } from '@/storage/StoragePort';
 import { renderIcon } from '@/ui/icons';
 import { formatIDR } from '@/utils/format';
@@ -12,6 +16,7 @@ export interface MainMenuCallbacks {
   onNewGame: () => void;
   onOpenSettings: () => void;
   onDownloadApk: () => Promise<void> | void;
+  onAddHomeScreen: () => Promise<void> | void;
 }
 
 interface BranchPreviewSpec {
@@ -69,6 +74,7 @@ export function renderMainMenu(
 ): void {
   const meta = callbacks.savedMeta;
   const isNativeAndroid = Capacitor.isNativePlatform();
+  const isInstalledApp = isStandaloneInstalled();
   let activeCategory: VehicleCategory = 'car';
 
   root.className = 'landing-root';
@@ -123,6 +129,14 @@ export function renderMainMenu(
                     : `<button type="button" class="btn btn-primary lp-cta-main" id="menu-play">
                         ${renderIcon('play', 16)}
                         <span>Mulai Bermain</span>
+                      </button>`
+                }
+                ${
+                  isInstalledApp
+                    ? ''
+                    : `<button type="button" class="btn lp-cta-main" id="menu-home-screen">
+                        ${renderIcon('homePlus', 16)}
+                        <span>Tambahkan ke Layar Utama</span>
                       </button>`
                 }
                 ${
@@ -249,6 +263,13 @@ export function renderMainMenu(
         </div>
         <div class="lp-footer-actions">
           ${
+            isInstalledApp
+              ? ''
+              : `<button type="button" class="btn lp-footer-btn" id="menu-footer-home">
+                  ${renderIcon('homePlus', 15)}<span>Layar Utama</span>
+                </button>`
+          }
+          ${
             isNativeAndroid
               ? ''
               : `<button type="button" class="btn lp-footer-btn" id="menu-footer-apk">
@@ -306,6 +327,7 @@ export function renderMainMenu(
 
   const triggerContinue = (sourceBtn: HTMLButtonElement | null) => {
     sfx.play('click');
+    enterBrowserFullscreen();
     setLoadingState(sourceBtn, 'Memuat Simulator 3D...');
     void callbacks.onContinue();
   };
@@ -351,6 +373,13 @@ export function renderMainMenu(
     void callbacks.onDownloadApk();
   };
 
+  const handleHomeScreenClick = () => {
+    sfx.play('click');
+    void callbacks.onAddHomeScreen();
+  };
+
   root.querySelector('#menu-download-apk')?.addEventListener('click', handleApkClick);
   root.querySelector('#menu-footer-apk')?.addEventListener('click', handleApkClick);
+  root.querySelector('#menu-home-screen')?.addEventListener('click', handleHomeScreenClick);
+  root.querySelector('#menu-footer-home')?.addEventListener('click', handleHomeScreenClick);
 }

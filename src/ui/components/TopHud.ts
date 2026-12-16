@@ -1,6 +1,11 @@
 import type { SoundEngine } from '@/audio/SoundEngine';
 import type { GameSession } from '@/core/GameSession';
 import type { AppView } from '@/core/Types';
+import {
+  isCurrentlyFullscreen,
+  isFullscreenSupported,
+  toggleBrowserFullscreen,
+} from '@/mobile/DisplayAndInstallService';
 import { renderIcon } from '@/ui/icons';
 import { formatIDR } from '@/utils/format';
 import type { DayTimeSnapshot } from '@/world/DayNightCycle';
@@ -51,6 +56,11 @@ export class TopHud {
           <span class="nav-count" id="hud-phone-badge" style="display:none;">0</span>
         </button>
         <button type="button" class="btn btn-info" id="hud-next-day">${renderIcon('nextDay', 15)}<span>Hari +1</span></button>
+        ${
+          isFullscreenSupported()
+            ? `<button type="button" class="btn" id="hud-fullscreen-btn" aria-label="Layar Penuh" title="Layar Penuh">${renderIcon('maximize', 16)}</button>`
+            : ''
+        }
         <button type="button" class="btn" id="hud-sound-btn" aria-label="Suara">${renderIcon('soundOn', 16)}</button>
         <button type="button" class="btn" id="hud-settings-btn" aria-label="Pengaturan">${renderIcon('settings', 16)}</button>
       </div>
@@ -84,6 +94,28 @@ export class TopHud {
       this.sfx.play('click');
       this.callbacks.onOpenSettings();
     });
+
+    const fsBtn = this.el.querySelector<HTMLButtonElement>('#hud-fullscreen-btn');
+    if (fsBtn) {
+      fsBtn.addEventListener('click', () => {
+        this.sfx.play('click');
+        toggleBrowserFullscreen();
+      });
+      const syncFsIcon = () => this.refreshFullscreenButton();
+      document.addEventListener('fullscreenchange', syncFsIcon);
+      document.addEventListener('webkitfullscreenchange', syncFsIcon);
+      this.refreshFullscreenButton();
+    }
+  }
+
+  private refreshFullscreenButton(): void {
+    const fsBtn = this.el.querySelector<HTMLButtonElement>('#hud-fullscreen-btn');
+    if (!fsBtn) return;
+    const active = isCurrentlyFullscreen();
+    fsBtn.classList.toggle('active', active);
+    fsBtn.setAttribute('aria-label', active ? 'Keluar Layar Penuh' : 'Layar Penuh');
+    fsBtn.setAttribute('title', active ? 'Keluar Layar Penuh' : 'Layar Penuh');
+    fsBtn.innerHTML = renderIcon(active ? 'minimize' : 'maximize', 16);
   }
 
   getElement(): HTMLElement {

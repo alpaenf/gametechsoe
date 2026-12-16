@@ -480,10 +480,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
-
-  .lp-footer-cta {
-    grid-column: 1 / -1;
-  }
 }
 
 /* Very narrow phones (320px-430px): make 4 tabs a 2x2 comfortable grid */
