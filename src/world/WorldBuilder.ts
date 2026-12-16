@@ -53,6 +53,7 @@ export interface BuiltWorldHub {
   marketSpots: readonly WorldSpot[];
   neighborhoodCarSpots: readonly WorldSpot[];
   auctionCarSpots: readonly WorldSpot[];
+  codSpots: readonly WorldSpot[];
   anchors: readonly WorldAnchor[];
   partsClerkSpot: WorldSpot;
   spbuClerkSpot: WorldSpot;
@@ -63,10 +64,10 @@ export interface BuiltWorldHub {
 }
 
 export const WORLD_BOUNDS: AABB2D = {
-  minX: -66,
-  maxX: 68,
-  minZ: -54,
-  maxZ: 67,
+  minX: -90,
+  maxX: 92,
+  minZ: -80,
+  maxZ: 78,
 };
 
 export const WORKSHOP_PARKING_SPOTS: readonly WorldSpot[] = [
@@ -126,6 +127,12 @@ export const NEIGHBORHOOD_CAR_SPOTS: readonly WorldSpot[] = [
 export const AUCTION_CAR_SPOTS: readonly WorldSpot[] = [
   { x: -45.5, z: -7.5, ry: 0.35 },
   { x: -45.5, z: 11.2, ry: 2.6 },
+];
+
+export const COD_MEETUP_SPOTS: readonly WorldSpot[] = [
+  { x: 12.0, z: -61.2, ry: 0 },
+  { x: -11.5, z: -42.5, ry: 0.25 },
+  { x: 12.5, z: 40.5, ry: Math.PI },
 ];
 
 /**
@@ -275,40 +282,54 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     addBlock(parent, 0.28, 0.12, 0.2, lampBulbMat, x, y - 0.1, z + nz * 0.05);
   };
 
-  // Ground Plane (154m x 146m)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(154, 146), grassMat);
+  // Ground Plane (210m x 190m expanded metropolitan district)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(210, 190), grassMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.03, 6.5);
+  ground.position.set(1, -0.03, -1);
   root.add(ground);
 
-  // === 2D MULTI-STREET ROAD GRID ===
-  addBlock(root, 124, 0.04, 6.2, asphaltMat, 0, 0, 4.2); // Main Ave
-  addBlock(root, 120, 0.04, 6.0, asphaltMat, 0, 0, -26.0); // North Ave
-  addBlock(root, 120, 0.04, 6.0, asphaltMat, 0, 0, 27.5); // South Ave
-  addBlock(root, 6.0, 0.04, 102, asphaltMat, -26.5, 0, 8.0); // West Blvd
-  addBlock(root, 6.0, 0.04, 102, asphaltMat, 28.0, 0, 8.0); // East Blvd
+  // === EXPANDED 2D METROPOLITAN ROAD GRID ===
+  addBlock(root, 162, 0.04, 6.2, asphaltMat, 0, 0, 4.2); // Main Ave
+  addBlock(root, 162, 0.04, 6.0, asphaltMat, 0, 0, -26.0); // North Ave
+  addBlock(root, 162, 0.04, 6.0, asphaltMat, 0, 0, 27.5); // South Ave
+  addBlock(root, 162, 0.04, 6.2, asphaltMat, 0, 0, -56.0); // Grand Downtown Ave
+  addBlock(root, 6.0, 0.04, 138, asphaltMat, -26.5, 0, -5.0); // West Blvd
+  addBlock(root, 6.0, 0.04, 138, asphaltMat, 28.0, 0, -5.0); // East Blvd
+  addBlock(root, 5.8, 0.04, 132, asphaltMat, -69.0, 0, -5.0); // West Ring Ave
+  addBlock(root, 5.8, 0.04, 132, asphaltMat, 71.0, 0, -5.0); // East Ring Ave
 
-  for (let x = -58; x <= 58; x += 5.0) {
-    if (Math.abs(x - -26.5) > 3.6 && Math.abs(x - 28.0) > 3.6) {
+  const isAxisIntersection = (x: number, z: number) =>
+    Math.abs(x - -26.5) < 3.6 ||
+    Math.abs(x - 28.0) < 3.6 ||
+    Math.abs(x - -69.0) < 3.5 ||
+    Math.abs(x - 71.0) < 3.5 ||
+    Math.abs(z - 4.2) < 3.8 ||
+    Math.abs(z - -26.0) < 3.8 ||
+    Math.abs(z - 27.5) < 3.8 ||
+    Math.abs(z - -56.0) < 3.8;
+
+  for (let x = -78; x <= 78; x += 5.0) {
+    if (!isAxisIntersection(x, 1000)) {
       addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, 4.2);
       addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, -26.0);
       addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, 27.5);
+      addBlock(root, 2.3, 0.05, 0.18, whiteMat, x, 0.005, -56.0);
     }
   }
-  for (let z = -39; z <= 54; z += 5.0) {
-    if (
-      Math.abs(z - 4.2) > 3.8 &&
-      Math.abs(z - -26.0) > 3.8 &&
-      Math.abs(z - 27.5) > 3.8
-    ) {
+  for (let z = -68; z <= 56; z += 5.0) {
+    if (!isAxisIntersection(1000, z)) {
       addBlock(root, 0.18, 0.05, 2.3, whiteMat, -26.5, 0.005, z);
       addBlock(root, 0.18, 0.05, 2.3, whiteMat, 28.0, 0.005, z);
+      addBlock(root, 0.18, 0.05, 2.3, whiteMat, -69.0, 0.005, z);
+      addBlock(root, 0.18, 0.05, 2.3, whiteMat, 71.0, 0.005, z);
     }
   }
   for (let z = 1.8; z <= 6.6; z += 0.95) {
     addBlock(root, 2.6, 0.05, 0.4, whiteMat, -22.2, 0.006, z);
     addBlock(root, 2.6, 0.05, 0.4, whiteMat, 23.6, 0.006, z);
     addBlock(root, 2.6, 0.05, 0.4, whiteMat, 32.4, 0.006, z);
+    addBlock(root, 2.6, 0.05, 0.4, whiteMat, -22.2, 0.006, z - 60.2);
+    addBlock(root, 2.6, 0.05, 0.4, whiteMat, 23.6, 0.006, z - 60.2);
   }
 
   // Sidewalks
@@ -316,6 +337,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 44, 0.08, 1.5, sidewalkMat, 1.0, 0.02, 8.05);
   addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, -22.2);
   addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, 23.8);
+  addBlock(root, 128, 0.08, 1.6, sidewalkMat, 1.0, 0.02, -59.8);
 
   // === ZONE 1: DETAILED HD WORKSHOP / RESTORATION GARAGE (Solid Enclosed Walls + Car Entry Gates + Scissor Lifts) ===
   addBlock(root, 19.4, 0.08, 14.2, concreteMat, -12.5, 0.02, -8.0);
@@ -768,10 +790,11 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     addBlock(busDealerBuiltGroup, 4.4, 0.07, 7.6, marbleMat, bx, 0.04, 37.8);
   }
 
-  // South Central Plaza (between Dealer Motor & East Blvd)
+  // South Central Plaza (COD Meetup Spot 2 + seating)
   addBlock(root, 22.0, 0.06, 15.0, parkGrassMat, 12.5, 0.01, 39.5);
-  addBlock(root, 8.0, 0.08, 8.0, sidewalkMat, 12.5, 0.02, 39.5);
-  addBlock(root, 1.8, 0.45, 0.6, woodDoorMat, 12.5, 0.25, 36.8, true);
+  addBlock(root, 9.6, 0.08, 9.6, concreteMat, 12.5, 0.02, 40.5);
+  addBlock(root, 8.2, 0.05, 0.25, stripeMat, 12.5, 0.05, 36.2);
+  addBlock(root, 1.8, 0.45, 0.6, woodDoorMat, 6.2, 0.25, 36.8, true);
 
   // === ZONE 10: SOUTH TEST TRACK PIT BUILDING & LOGISTICS ===
   addBlock(root, 80.0, 0.05, 8.5, asphaltMat, 8.0, 0.01, 57.5);
@@ -788,7 +811,90 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 6.5, 2.7, 2.8, blueMat, -49.0, 1.35, 56.5, true);
   addBlock(root, 6.5, 2.7, 2.8, redMat, -40.5, 1.35, 60.5, true);
 
-  // Trees across Park & Suburbs
+  // === ZONE 11: DOWNTOWN SKYSCRAPERS, URBAN TOWER DISTRICT & COD PLAZAS ===
+  const addHighRiseTower = (
+    cx: number,
+    cz: number,
+    w: number,
+    d: number,
+    floors: number,
+    bodyMat: THREE.Material,
+    accentMat: THREE.Material,
+    facingDir: 1 | -1 = 1,
+    rotate90 = false,
+  ) => {
+    const floorH = 3.2;
+    const totalH = floors * floorH;
+    addBlock(root, w + 1.6, 0.14, d + 1.6, concreteMat, cx, 0.05, cz);
+    addBlock(root, w, totalH, d, bodyMat, cx, totalH / 2, cz, true);
+    addBlock(root, w + 0.5, 0.45, d + 0.5, roofMat, cx, totalH + 0.22, cz);
+    addBlock(root, w + 0.6, 0.2, d + 0.6, accentMat, cx, totalH - 0.18, cz);
+    // Rooftop HVAC & Antenna Mast
+    addBlock(root, 1.8, 0.9, 1.8, chromeMat, cx - 1.5, totalH + 0.85, cz);
+    addBlock(root, 0.16, 3.6, 0.16, chromeMat, cx + 1.5, totalH + 2.1, cz);
+    addBlock(root, 0.34, 0.34, 0.34, redMat, cx + 1.5, totalH + 4.0, cz);
+    // Multi-story illuminated window grid
+    if (!rotate90) {
+      const zFront = cz + facingDir * (d / 2 + 0.04);
+      addDetailedDoor(root, cx, zFront, facingDir, true, true);
+      for (let f = 1; f < floors; f++) {
+        const wy = f * floorH + 1.55;
+        for (const wx of [cx - w * 0.28, cx, cx + w * 0.28]) {
+          addFramedWindow(root, Math.min(2.8, w * 0.22), 1.6, wx, wy, zFront, false, true);
+        }
+      }
+      addBlock(root, Math.min(w - 1.2, 6.2), 0.12, 0.65, coolLedMat, cx, 3.45, zFront + facingDir * 0.28);
+    } else {
+      const xFront = cx + facingDir * (w / 2 + 0.04);
+      addBlock(root, 0.12, 2.5, 2.2, glassMat, xFront, 1.25, cz);
+      for (let f = 1; f < floors; f++) {
+        const wy = f * floorH + 1.55;
+        for (const wz of [cz - d * 0.28, cz, cz + d * 0.28]) {
+          addFramedWindow(root, Math.min(2.8, d * 0.22), 1.6, xFront, wy, wz, true, true);
+        }
+      }
+      addBlock(root, 0.65, 0.12, Math.min(d - 1.2, 6.2), coolLedMat, xFront + facingDir * 0.28, 3.45, cz);
+    }
+  };
+
+  // AutoTech Tower (North Downtown West-Center) & Bank Sentral + COD Plaza Utara (x:12, z:-61.2)
+  addHighRiseTower(-12.0, -70.0, 14.5, 11.5, 6, wallMat, blueMat, 1, false);
+  addHighRiseTower(12.0, -71.5, 13.5, 10.5, 4, wallAccentMat, stripeMat, 1, false);
+  addBlock(root, 15.0, 0.08, 7.6, concreteMat, 12.0, 0.03, -61.8);
+  addBlock(root, 5.4, 0.06, 0.22, stripeMat, 12.0, 0.06, -59.5);
+  // Cafe Taman Kota COD Bay (Park west corner x:-11.5, z:-42.5)
+  addBlock(root, 8.6, 0.08, 7.2, sidewalkMat, -11.5, 0.03, -42.5);
+  addBlock(root, 6.0, 0.06, 0.22, emeraldMat, -11.5, 0.06, -39.4);
+  // Grand City Mall (North-East Downtown) & Cafe Kota (North-West Downtown)
+  addHighRiseTower(49.0, -68.5, 22.0, 13.0, 3, concreteMat, emeraldMat, 1, false);
+  addHighRiseTower(-47.5, -67.5, 15.5, 11.0, 2, houseWallMat, houseRoofA, 1, false);
+  // West Hotel Grand Otomotif & Logistics Tower (West of West Ring Ave)
+  addHighRiseTower(-81.0, -15.0, 11.5, 16.0, 5, wallMat, stripeMat, 1, true);
+  addHighRiseTower(-81.0, 15.0, 11.5, 14.0, 3, wallAccentMat, redMat, 1, true);
+  // East Apartments A & B (East of East Ring Ave)
+  addHighRiseTower(82.0, -14.0, 11.0, 15.0, 4, houseWallMat, houseRoofB, -1, true);
+  addHighRiseTower(82.0, 16.0, 11.0, 15.0, 4, houseWallMat, houseRoofC, -1, true);
+
+  // Urban Intersection Traffic Signals & Bus Shelters
+  const trafficSpots: [number, number][] = [
+    [-22.2, 8.4], [23.6, 8.4], [-22.2, -22.2], [23.6, -22.2],
+    [-22.2, -52.2], [23.6, -52.2], [66.5, 8.4], [-64.5, 8.4],
+  ];
+  for (const [tx, tz] of trafficSpots) {
+    addBlock(root, 0.22, 4.4, 0.22, darkTrimMat, tx, 2.2, tz, true);
+    addBlock(root, 0.42, 1.15, 0.34, darkTrimMat, tx, 4.15, tz);
+    addBlock(root, 0.24, 0.24, 0.38, redMat, tx, 4.45, tz);
+    addBlock(root, 0.24, 0.24, 0.38, stripeMat, tx, 4.15, tz);
+    addBlock(root, 0.24, 0.24, 0.38, emeraldMat, tx, 3.85, tz);
+  }
+  for (const bx of [-38.0, 42.0]) {
+    addBlock(root, 4.4, 0.1, 2.2, concreteMat, bx, 0.04, 8.6);
+    addBlock(root, 4.0, 2.5, 0.14, glassMat, bx, 1.3, 9.6);
+    addBlock(root, 4.4, 0.18, 2.4, roofMat, bx, 2.65, 8.6);
+    addBlock(root, 2.8, 0.42, 0.65, woodDoorMat, bx, 0.25, 9.1, true);
+  }
+
+  // Trees across Park, Suburbs & Downtown Boulevards
   const addTree = (tx: number, tz: number) => {
     addBlock(root, 0.48, 2.2, 0.48, trunkMat, tx, 1.1, tz, true);
     addBlock(root, 2.3, 2.0, 2.3, canopyMat, tx, 2.9, tz);
@@ -797,7 +903,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   const treeCoords: [number, number][] = [
     [-16, -34], [-16, -45], [-8, -34], [10, -34], [18, -34], [18, -45],
     [33, -15], [47, -15], [61, -15], [33, 19], [49, 19], [62, 19],
-    [5, 36], [20, 44], [-61, 36],
+    [5, 36], [20, 44], [-61, 36], [-34, -61], [34, -61], [-74, -40], [75, -40], [75, 40],
   ];
   for (const [tx, tz] of treeCoords) {
     addTree(tx, tz);
@@ -807,6 +913,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   const lampCoords: [number, number][] = [
     [-22, 0.6], [-4, 0.6], [14, 0.6], [33, 0.6], [52, 0.6], [-42, 0.6],
     [-22, -22.2], [1, -22.2], [23, -22.2], [-22, 23.8], [1, 23.8], [23, 23.8],
+    [-42, -52.2], [-12, -52.2], [12, -52.2], [44, -52.2], [-64, 0.6], [66, 0.6],
   ];
   for (const [lx, lz] of lampCoords) {
     addBlock(root, 0.18, 4.2, 0.18, wallMat, lx, 2.1, lz, true);
@@ -881,6 +988,11 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addSign('TAMAN KOTA & MONUMEN', '#14532d', '#86efac', 1.0, 3.2, -31.8, 0, 6.0, 1.2);
   addSign('SPBU CUCI & SERVIS', '#064e3b', '#34d399', -45.0, 4.95, -34.7, Math.PI, 6.2, 1.2);
   addSign('LINTASAN UJI COBA', '#0f172a', '#f59e0b', 8.0, 3.6, 52.2, Math.PI, 6.0, 1.2);
+  addSign('AUTOTECH TOWER', '#0f172a', '#3b82f6', -12.0, 17.5, -63.8, 0, 7.6, 1.4);
+  addSign('BANK SENTRAL PLAZA', '#1e293b', '#fbbf24', 12.0, 11.4, -65.9, 0, 7.6, 1.4);
+  addSign('GRAND CITY MALL', '#064e3b', '#34d399', 49.0, 8.8, -61.6, 0, 8.6, 1.45);
+  addSign('HOTEL OTOMOTIF', '#1e1b4b', '#fbbf24', -74.8, 14.5, -15.0, Math.PI / 2, 7.4, 1.35);
+  addSign('APARTEMEN TIMUR', '#0f766e', '#99f6e4', 76.0, 11.2, -14.0, -Math.PI / 2, 7.4, 1.35);
 
   const motoSignObj = addSign('DEALER MOTOR', '#0f172a', '#3b82f6', -11.0, 5.1, 42.1, Math.PI, 6.8, 1.3, motoDealerBuiltGroup);
   const truckSignObj = addSign('DEALER TRUK', '#0f172a', '#f59e0b', -46.5, 5.7, 44.2, Math.PI, 7.6, 1.35, truckDealerBuiltGroup);
@@ -945,6 +1057,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     marketSpots: MARKET_PARKING_SPOTS,
     neighborhoodCarSpots: NEIGHBORHOOD_CAR_SPOTS,
     auctionCarSpots: AUCTION_CAR_SPOTS,
+    codSpots: COD_MEETUP_SPOTS,
     anchors,
     partsClerkSpot: { x: -16.5, z: 14.3, ry: Math.PI },
     spbuClerkSpot: { x: -43.2, z: -39.5, ry: -Math.PI / 2 },

@@ -9,6 +9,7 @@ import { MarketplaceService } from '@/marketplace/MarketplaceService';
 import { NeighborhoodService } from '@/neighborhood/NeighborhoodService';
 import { NegotiationService } from '@/showroom/NegotiationService';
 import { ShowroomService } from '@/showroom/ShowroomService';
+import { SocialCodService } from '@/social/SocialCodService';
 import { ProgressionService } from '@/systems/ProgressionService';
 import { rollDailyMarketEvent } from '@/systems/DailyNewsService';
 import { StaffService } from '@/systems/StaffService';
@@ -35,6 +36,7 @@ export class GameSession {
   readonly workshop: WorkshopService;
   readonly showroom: ShowroomService;
   readonly negotiation: NegotiationService;
+  readonly socialCod: SocialCodService;
 
   constructor(initialState?: GameState) {
     this.bus = new EventBus();
@@ -81,10 +83,17 @@ export class GameSession {
       this.progression,
       this.bus,
     );
+    this.socialCod = new SocialCodService(
+      this.store,
+      this.economy,
+      this.inventory,
+      this.bus,
+    );
 
     this.marketplace.ensureListingsPopulated();
     this.neighborhood.ensureListingsPopulated();
     this.auction.ensureLotsPopulated();
+    this.socialCod.ensureListingsPopulated();
     this.bus.emit('state:initialized', { state: this.store.getState() });
   }
 
@@ -94,6 +103,7 @@ export class GameSession {
     this.marketplace.ensureListingsPopulated();
     this.neighborhood.ensureListingsPopulated();
     this.auction.ensureLotsPopulated();
+    this.socialCod.ensureListingsPopulated();
   }
 
   setShowroomName(name: string): void {
@@ -142,10 +152,12 @@ export class GameSession {
     nextListings = this.marketplace.generateListings();
     const nextNeighborhood = this.neighborhood.generateListings();
     const nextAuctions = this.auction.generateSeizedLots();
+    const nextSocial = this.socialCod.generateListings();
     this.store.update((draft) => {
       draft.marketListings = nextListings;
       draft.neighborhoodListings = nextNeighborhood;
       draft.auctionLots = nextAuctions;
+      draft.socialListings = nextSocial;
     }, 'session:market_refresh');
 
     let newOffersCount = 0;

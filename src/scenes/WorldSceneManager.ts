@@ -8,6 +8,12 @@ import { calcOverallCondition } from '@/economy/ValuationService';
 import { pickDeterministicMarketSeller } from '@/marketplace/MarketplaceService';
 import { clamp, formatIDR } from '@/utils/format';
 import {
+  animateAnimal,
+  createAnimalRig,
+  type AnimalRig,
+  type AnimalSpecies,
+} from '@/world/AnimalMesh';
+import {
   animateCharacterMotoMount,
   animateCharacterMotoRide,
   animateCharacterNegotiation,
@@ -97,6 +103,17 @@ export type InteractionTarget =
       radius: number;
     }
   | {
+      kind: 'cod_vehicle';
+      id: string;
+      listingId: string;
+      vehicleId: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
       kind: 'anchor';
       id:
         | 'parts_counter'
@@ -120,6 +137,7 @@ export interface MinimapSnapshot {
   playerYaw: number;
   isDriving: boolean;
   ownedCars: { x: number; z: number; location: 'workshop' | 'showroom' }[];
+  codSpots?: { x: number; z: number }[];
   marketCarsCount: number;
   offersCount: number;
 }
@@ -139,6 +157,17 @@ interface AmbientTrafficCar {
 
 interface AmbientWalker {
   rig: CharacterRig;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  t: number;
+  dir: 1 | -1;
+  speed: number;
+}
+
+interface AmbientAnimal {
+  rig: AnimalRig;
   x1: number;
   z1: number;
   x2: number;
@@ -178,6 +207,7 @@ export class WorldSceneManager {
   private readonly ambientGroup = new THREE.Group();
   private readonly ambientCars: AmbientTrafficCar[] = [];
   private readonly ambientWalkers: AmbientWalker[] = [];
+  private readonly ambientAnimals: AmbientAnimal[] = [];
 
   private readonly vehicleMeshesById = new Map<string, THREE.Group>();
   private readonly vehicleBaseY = new Map<string, number>();
@@ -861,7 +891,10 @@ export class WorldSceneManager {
       | 'auction'
       | 'dealer_moto'
       | 'dealer_truck'
-      | 'dealer_bus',
+      | 'dealer_bus'
+      | 'downtown'
+      | 'city_park'
+      | 'south_plaza',
   ): void {
     if (this.isDriving()) {
       this.exitDrivenVehicle();
@@ -882,6 +915,12 @@ export class WorldSceneManager {
       this.player.position.set(-46.5, 0, 31.8);
     } else if (zone === 'dealer_bus') {
       this.player.position.set(47.0, 0, 31.8);
+    } else if (zone === 'downtown') {
+      this.player.position.set(12.0, 0, -56.2);
+    } else if (zone === 'city_park') {
+      this.player.position.set(-5.5, 0, -38.5);
+    } else if (zone === 'south_plaza') {
+      this.player.position.set(12.5, 0, 34.0);
     } else {
       this.player.position.set(-38.0, 0, 2.5);
     }
@@ -917,6 +956,9 @@ export class WorldSceneManager {
       playerYaw: yaw,
       isDriving: this.isDriving(),
       ownedCars,
+      codSpots: this.targets
+        .filter((t) => t.kind === 'cod_vehicle')
+        .map((t) => ({ x: t.x, z: t.z })),
       marketCarsCount: this.targets.filter((t) => t.kind === 'market_vehicle')
         .length,
       offersCount: this.targets.filter((t) => t.kind === 'buyer_offer').length,
@@ -1407,6 +1449,51 @@ export class WorldSceneManager {
     auctioneer.root.rotation.y = this.world.auctioneerSpot.ry;
     this.npcsGroup.add(auctioneer.root);
 
+    // 6B. Scheduled Medsos COD Meetup Vehicles & Sellers
+    const scheduledCod = (state.socialListings ?? []).filter((s) => s.codScheduled);
+    scheduledCod.forEach((listing) => {
+      const spot =
+        this.world.codSpots[listing.locationIndex % this.world.codSpots.length] ??
+        this.world.codSpots[0];
+      if (!spot) return;
+
+      const mesh = this.meshFactory.create(listing.vehicle, realShadows);
+      mesh.position.set(spot.x, 0.04, spot.z);
+      mesh.rotation.y = spot.ry;
+      this.vehiclesGroup.add(mesh);
+      this.vehicleMeshesById.set(listing.vehicle.id, mesh);
+
+      this.dynamicColliders.push({
+        minX: spot.x - 1.4,
+        maxX: spot.x + 1.4,
+        minZ: spot.z - 2.2,
+        maxZ: spot.z + 2.2,
+      });
+
+      const sellerRig = createCharacterRig(
+        resolveNpcAppearance(listing.sellerName, 0x059669),
+      );
+      const sx = spot.x + 2.2;
+      const sz = spot.z + 0.4;
+      sellerRig.root.position.set(sx, 0.02, sz);
+      sellerRig.root.rotation.y = -Math.PI / 2;
+      this.npcsGroup.add(sellerRig.root);
+      this.negotiableNpcsById.set(listing.id, sellerRig);
+      this.npcNamesById.set(listing.id, listing.sellerName);
+
+      this.targets.push({
+        kind: 'cod_vehicle',
+        id: listing.id,
+        listingId: listing.id,
+        vehicleId: listing.vehicle.id,
+        label: `COD MEDSOS: ${listing.vehicle.name} (${formatIDR(listing.agreedPrice ?? listing.askingPrice)})`,
+        actionText: `Temui ${listing.sellerName} (COD)`,
+        x: (spot.x + sx) / 2,
+        z: (spot.z + sz) / 2,
+        radius: 4.6,
+      });
+    });
+
     // 7. World anchors
     for (const anchor of this.world.anchors) {
       if (anchor.id === 'build_showroom' && showroomVip) continue;
@@ -1764,6 +1851,69 @@ export class WorldSceneManager {
         speed: wp.speed,
       });
     }
+
+    // Downtown boulevard pedestrians
+    const cityWalkers: Array<{ x1: number; z1: number; x2: number; z2: number; female: boolean; suit: boolean }> = [
+      { x1: -20, z1: -59.8, x2: 18, z2: -59.8, female: false, suit: true },
+      { x1: 35, z1: -59.8, x2: 58, z2: -59.8, female: true, suit: false },
+      { x1: -54, z1: -59.8, x2: -32, z2: -59.8, female: false, suit: false },
+    ];
+    cityWalkers.forEach((cw, idx) => {
+      const app = resolveNpcAppearance(
+        `Citizen_${idx}`,
+        cw.suit ? 0x1e293b : 0x3b82f6,
+      );
+      app.gender = cw.female ? 'female' : 'male';
+      const rig = createCharacterRig(app);
+      rig.root.position.set(cw.x1, 0, cw.z1);
+      this.ambientGroup.add(rig.root);
+      this.ambientWalkers.push({
+        rig,
+        x1: cw.x1,
+        z1: cw.z1,
+        x2: cw.x2,
+        z2: cw.z2,
+        t: idx * 0.3,
+        dir: 1,
+        speed: 1.35,
+      });
+    });
+
+    // Roaming urban & park animals (cats, dogs, birds)
+    const animalDefs: Array<{
+      species: AnimalSpecies;
+      color: number;
+      accent: number;
+      x1: number;
+      z1: number;
+      x2: number;
+      z2: number;
+      speed: number;
+    }> = [
+      { species: 'dog', color: 0xd97706, accent: 0xfef3c7, x1: -6, z1: -36, x2: 8, z2: -36, speed: 1.7 },
+      { species: 'dog', color: 0x475569, accent: 0xf8fafc, x1: 36, z1: 8, x2: 54, z2: 8, speed: 1.6 },
+      { species: 'cat', color: 0xf97316, accent: 0xffffff, x1: 37, z1: -4, x2: 46, z2: -10, speed: 1.25 },
+      { species: 'cat', color: 0x1e293b, accent: 0xe2e8f0, x1: 3, z1: 38, x2: 18, z2: 42, speed: 1.2 },
+      { species: 'cat', color: 0xe2e8f0, accent: 0xfb923c, x1: -18, z1: 1.2, x2: -6, z2: 1.2, speed: 1.15 },
+      { species: 'bird', color: 0x38bdf8, accent: 0xf8fafc, x1: -12, z1: -44, x2: 4, z2: -39, speed: 2.1 },
+      { species: 'bird', color: 0x64748b, accent: 0xf1f5f9, x1: 6, z1: 35, x2: 19, z2: 35, speed: 2.0 },
+      { species: 'bird', color: 0xfbbf24, accent: 0x0f172a, x1: -4, z1: -59, x2: 14, z2: -59, speed: 2.2 },
+    ];
+    for (const def of animalDefs) {
+      const rig = createAnimalRig(def.species, def.color, def.accent);
+      rig.root.position.set(def.x1, 0, def.z1);
+      this.ambientGroup.add(rig.root);
+      this.ambientAnimals.push({
+        rig,
+        x1: def.x1,
+        z1: def.z1,
+        x2: def.x2,
+        z2: def.z2,
+        t: Math.random(),
+        dir: 1,
+        speed: def.speed,
+      });
+    }
   }
 
   private stepAmbientLife(dt: number, elapsed: number): void {
@@ -1817,6 +1967,26 @@ export class WorldSceneManager {
       const yawDz = (w.z2 - w.z1) * w.dir;
       w.rig.root.rotation.y = Math.atan2(yawDx, yawDz);
       animateCharacterWalk(w.rig, 0.78, elapsed);
+    }
+
+    for (const a of this.ambientAnimals) {
+      const totalLen = Math.max(1, Math.hypot(a.x2 - a.x1, a.z2 - a.z1));
+      a.t += (a.dir * a.speed * dt) / totalLen;
+      if (a.t >= 1) {
+        a.t = 1;
+        a.dir = -1;
+      } else if (a.t <= 0) {
+        a.t = 0;
+        a.dir = 1;
+      }
+      const nx = a.x1 + (a.x2 - a.x1) * a.t;
+      const nz = a.z1 + (a.z2 - a.z1) * a.t;
+      a.rig.root.position.x = nx;
+      a.rig.root.position.z = nz;
+      const yawDx = (a.x2 - a.x1) * a.dir;
+      const yawDz = (a.z2 - a.z1) * a.dir;
+      a.rig.root.rotation.y = Math.atan2(yawDx, yawDz);
+      animateAnimal(a.rig, 0.85, elapsed);
     }
   }
 

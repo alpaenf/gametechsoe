@@ -240,6 +240,16 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
           })
           .filter((a): a is GameState['auctionLots'][number] => a !== null)
       : [],
+    socialListings: Array.isArray(raw.socialListings)
+      ? raw.socialListings
+          .filter((s): s is Record<string, unknown> => isRecord(s) && isRecord(s.vehicle))
+          .map((s) => {
+            const v = normalizeVehicle(s.vehicle);
+            if (!v) return null;
+            return { ...s, vehicle: v } as NonNullable<GameState['socialListings']>[number];
+          })
+          .filter((s): s is NonNullable<GameState['socialListings']>[number] => s !== null)
+      : [],
     spareparts,
     tools: Array.isArray(raw.tools)
       ? raw.tools.filter((t): t is string => typeof t === 'string')

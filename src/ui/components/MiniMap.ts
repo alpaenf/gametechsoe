@@ -61,12 +61,15 @@ export class MiniMap {
       ctx.fillRect(rx, ry, this.toCanvasX(x2) - rx, this.toCanvasY(z2) - ry);
     };
 
-    // 2D Road Grid
-    drawRoad(-62, 1.1, 62, 7.3); // Main Ave
-    drawRoad(-60, -29, 60, -23); // North Ave
-    drawRoad(-60, 24.5, 60, 30.5); // South Ave
-    drawRoad(-29.5, -42, -23.5, 59); // West Blvd
-    drawRoad(25, -44, 31, 59); // East Blvd
+    // Expanded Metropolitan Road Grid
+    drawRoad(-81, 1.1, 81, 7.3); // Main Ave
+    drawRoad(-81, -29, 81, -23); // North Ave
+    drawRoad(-81, 24.5, 81, 30.5); // South Ave
+    drawRoad(-81, -59.1, 81, -52.9); // Grand Downtown Ave
+    drawRoad(-29.5, -74, -23.5, 64); // West Blvd
+    drawRoad(25, -74, 31, 64); // East Blvd
+    drawRoad(-71.9, -71, -66.1, 61); // West Ring Ave
+    drawRoad(68.1, -71, 73.9, 61); // East Ring Ave
 
     const drawZone = (
       x1: number,
@@ -100,6 +103,21 @@ export class MiniMap {
     drawZone(-22, 32, -1, 48, 'rgba(59, 130, 246, 0.30)', 'MOTOR');
     drawZone(35, 32, 59, 49, 'rgba(16, 185, 129, 0.28)', 'BUS');
     drawZone(-32, 53, 48, 63, 'rgba(245, 158, 11, 0.22)', 'SIRKUIT');
+    drawZone(-22, -77, 22, -62, 'rgba(99, 102, 241, 0.34)', 'KOTA');
+    drawZone(36, -75, 62, -61, 'rgba(16, 185, 129, 0.30)', 'MALL');
+    drawZone(-87, -25, -74, 24, 'rgba(245, 158, 11, 0.26)', 'HOTEL');
+    drawZone(76, -24, 88, 25, 'rgba(20, 184, 166, 0.26)', 'APART');
+
+    // Scheduled Medsos COD meetup pins
+    for (const spot of snap.codSpots ?? []) {
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(this.toCanvasX(spot.x), this.toCanvasY(spot.z), 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
 
     // Owned vehicles dots
     for (const car of snap.ownedCars) {

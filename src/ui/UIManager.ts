@@ -42,6 +42,7 @@ import { renderMarketplaceView } from '@/ui/views/MarketplaceView';
 import { openNegotiationModal } from '@/ui/views/NegotiationModal';
 import { openNeighborhoodOfferModal } from '@/ui/views/NeighborhoodOfferModal';
 import { openSettingsModal } from '@/ui/views/SettingsModal';
+import { openSocialCodMeetupModal } from '@/ui/views/SocialCodMeetupModal';
 import { renderShowroomView } from '@/ui/views/ShowroomView';
 import {
   renderSparepartStoreView,
@@ -440,6 +441,7 @@ export class UIManager {
             this.session.marketplace.ensureListingsPopulated();
             this.session.neighborhood.ensureListingsPopulated();
             this.session.auction.ensureLotsPopulated();
+            this.session.socialCod.ensureListingsPopulated();
           }
           await this.enterGame();
         } catch (err) {
@@ -1098,7 +1100,8 @@ export class UIManager {
     if (
       t.kind === 'neighborhood_owner' ||
       t.kind === 'auction_lot' ||
-      t.kind === 'buyer_offer'
+      t.kind === 'buyer_offer' ||
+      t.kind === 'cod_vehicle'
     ) {
       return t.vehicleId;
     }
@@ -1261,6 +1264,35 @@ export class UIManager {
         this.worldScene.teleportPlayerTo('workshop');
         this.navigate('explore');
       });
+      return;
+    }
+
+    if (t.kind === 'cod_vehicle') {
+      const openCodModal = () => {
+        this.worldScene.startNegotiationFocus(t.id, 'talking');
+        openSocialCodMeetupModal(
+          t.listingId,
+          this.session,
+          this.sfx,
+          this.modal,
+          () => {
+            this.worldScene.stopNegotiationFocus();
+            this.worldScene.teleportPlayerTo('workshop');
+            this.navigate('explore');
+          },
+          {
+            onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+            onSpeechChange: (name, msg, mood) =>
+              this.worldScene.setNegotiationSpeech(t.id, name, msg, mood),
+            onClosed: () => this.worldScene.stopNegotiationFocus(),
+            onTestDrive: (veh) => {
+              this.worldScene.stopNegotiationFocus();
+              this.startTestDriveFlow(veh, openCodModal);
+            },
+          },
+        );
+      };
+      openCodModal();
       return;
     }
 

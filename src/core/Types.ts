@@ -170,6 +170,28 @@ export interface DailyMarketEvent {
   effect: DailyEventEffect;
 }
 
+export interface SocialCodChatMessage {
+  sender: 'seller' | 'player';
+  text: string;
+}
+
+export interface SocialCodListing {
+  id: string;
+  vehicle: Vehicle;
+  sellerName: string;
+  sellerHandle: string;
+  sellerStyle: string;
+  askingPrice: number;
+  minAcceptable: number;
+  agreedPrice?: number;
+  codScheduled: boolean;
+  patience: number;
+  locationIndex: 0 | 1 | 2;
+  locationLabel: string;
+  caption: string;
+  chatHistory: SocialCodChatMessage[];
+}
+
 export interface GameState {
   schemaVersion: number;
   showroomName: string;
@@ -185,6 +207,7 @@ export interface GameState {
   marketListings: Vehicle[];
   neighborhoodListings: NeighborhoodListing[];
   auctionLots: AuctionLot[];
+  socialListings?: SocialCodListing[];
   spareparts: Record<string, number>;
   tools: string[];
   upgrades: string[];

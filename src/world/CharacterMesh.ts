@@ -426,11 +426,11 @@ export function createCharacterRig(
   const buildLeg = (xPos: number) => {
     const legPivot = new THREE.Group();
     legPivot.position.set(xPos, 0.68, 0);
-    makeBox(legPivot, legW, 0.58, 0.19, pantsMat, 0, -0.32, 0);
-    makeBox(legPivot, legW + 0.02, 0.09, 0.25, shoeMat, 0, -0.62, 0.03);
-    if (ageGroup === 'young') {
-      makeBox(legPivot, legW + 0.025, 0.03, 0.255, trimWhiteMat, 0, -0.66, 0.03);
-    }
+    makeBox(legPivot, legW, 0.54, 0.19, pantsMat, 0, -0.3, 0);
+    makeBox(legPivot, legW + 0.015, 0.06, 0.2, pantsMat, 0, -0.55, 0); // Pant cuff
+    makeBox(legPivot, legW + 0.02, 0.085, 0.25, shoeMat, 0, -0.615, 0.03); // Shoe upper
+    makeBox(legPivot, legW + 0.025, 0.032, 0.255, trimWhiteMat, 0, -0.66, 0.03); // HD sole trim
+    makeBox(legPivot, legW * 0.6, 0.03, 0.05, shoeMat, 0, -0.57, 0.06); // Tongue / lace detail
     root.add(legPivot);
     return legPivot;
   };
@@ -456,11 +456,17 @@ export function createCharacterRig(
         flatShading: true,
       });
       makeBox(root, 0.07, 0.38, 0.04, tieMat, 0, torsoY + 0.06, torsoD * 0.48);
+      // Lapels & pocket square
+      makeBox(root, 0.07, 0.22, 0.03, trimWhiteMat, 0.13, torsoY + 0.18, torsoD * 0.52, -0.22);
+      makeBox(root, 0.07, 0.22, 0.03, trimWhiteMat, -0.13, torsoY + 0.18, torsoD * 0.52, 0.22);
+      makeBox(root, 0.06, 0.03, 0.025, tieMat, 0.13, torsoY + 0.09, torsoD * 0.53);
     }
   } else {
     makeBox(root, torsoW, 0.62, torsoD, shirtMat, 0, torsoY, 0);
-    // Crisp shirt collar at neck
+    // Crisp shirt collar, placket & pocket
     makeBox(root, 0.22, 0.07, 0.2, trimWhiteMat, 0, 1.31, 0.02);
+    makeBox(root, 0.04, 0.22, 0.02, trimWhiteMat, 0, 1.15, torsoD * 0.5 + 0.005);
+    makeBox(root, 0.09, 0.1, 0.02, shirtMat, 0.12, 1.1, torsoD * 0.5 + 0.008);
   }
 
   // Mechanic overall bib straps & pocket OR Skirt hem & belt
@@ -489,6 +495,7 @@ export function createCharacterRig(
     const armPivot = new THREE.Group();
     armPivot.position.set(xPos, 1.26, 0);
     makeBox(armPivot, 0.14, sleeveH, 0.15, shirtMat, 0, -sleeveH / 2 + 0.02, 0);
+    makeBox(armPivot, 0.148, 0.035, 0.158, trimWhiteMat, 0, -sleeveH + 0.025, 0); // Sleeve cuff
     const bareLen = 0.5 - sleeveH;
     makeBox(
       armPivot,
@@ -500,7 +507,8 @@ export function createCharacterRig(
       -sleeveH - bareLen / 2 + 0.02,
       0,
     );
-    makeBox(armPivot, 0.12, 0.1, 0.12, skinMat, 0, -0.52, 0.01);
+    makeBox(armPivot, 0.118, 0.1, 0.12, skinMat, 0, -0.52, 0.01);
+    makeBox(armPivot, 0.04, 0.05, 0.05, skinMat, isLeft ? 0.055 : -0.055, -0.5, 0.055); // Thumb
 
     if (appearance.accessory === 'watch' && isLeft) {
       makeBox(armPivot, 0.13, 0.04, 0.14, goldMat, 0, -0.44, 0);
@@ -531,16 +539,22 @@ export function createCharacterRig(
   // === HEAD GROUP (Face, Eyes, Eyebrows, Hair/Hijab, Glasses, Beard, Hat, Headset) ===
   const head = new THREE.Group();
   head.position.set(0, 1.5, 0);
-  // Cranium
+  // Cranium + HD sculpted ears + forehead contour
   makeBox(head, 0.31, 0.32, 0.31, skinMat, 0, 0, 0);
-  // Eyes + Eyebrows + Nose + Mouth accent
-  makeBox(head, 0.055, 0.045, 0.03, trimWhiteMat, -0.075, 0.02, 0.155);
-  makeBox(head, 0.055, 0.045, 0.03, trimWhiteMat, 0.075, 0.02, 0.155);
-  makeBox(head, 0.032, 0.035, 0.035, darkDetailMat, -0.072, 0.02, 0.162);
-  makeBox(head, 0.032, 0.035, 0.035, darkDetailMat, 0.072, 0.02, 0.162);
-  makeBox(head, 0.07, 0.022, 0.03, hairMat, -0.075, 0.065, 0.158);
-  makeBox(head, 0.07, 0.022, 0.03, hairMat, 0.075, 0.065, 0.158);
+  makeBox(head, 0.04, 0.09, 0.05, skinMat, -0.165, -0.01, -0.01);
+  makeBox(head, 0.04, 0.09, 0.05, skinMat, 0.165, -0.01, -0.01);
+  // Eyes + Sparkle + Eyebrows + Nose + Cheek & Mouth accents
+  makeBox(head, 0.058, 0.046, 0.03, trimWhiteMat, -0.075, 0.02, 0.155);
+  makeBox(head, 0.058, 0.046, 0.03, trimWhiteMat, 0.075, 0.02, 0.155);
+  makeBox(head, 0.032, 0.036, 0.035, darkDetailMat, -0.072, 0.02, 0.162);
+  makeBox(head, 0.032, 0.036, 0.035, darkDetailMat, 0.072, 0.02, 0.162);
+  makeBox(head, 0.014, 0.014, 0.037, trimWhiteMat, -0.066, 0.028, 0.165);
+  makeBox(head, 0.014, 0.014, 0.037, trimWhiteMat, 0.078, 0.028, 0.165);
+  makeBox(head, 0.074, 0.022, 0.03, hairMat, -0.075, 0.066, 0.158);
+  makeBox(head, 0.074, 0.022, 0.03, hairMat, 0.075, 0.066, 0.158);
   makeBox(head, 0.045, 0.05, 0.04, skinMat, 0, -0.025, 0.165);
+  makeBox(head, 0.05, 0.025, 0.022, skinMat, -0.095, -0.045, 0.155);
+  makeBox(head, 0.05, 0.025, 0.022, skinMat, 0.095, -0.045, 0.155);
   if (gender === 'female') {
     const lipMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.6 });
     makeBox(head, 0.08, 0.022, 0.025, lipMat, 0, -0.09, 0.158);
