@@ -14,6 +14,7 @@ import type { NpcAnimationMood } from '@/world/CharacterMesh';
 export interface NeighborhoodModalHooks {
   onTestDrive?: (vehicle: Vehicle) => void;
   onMoodChange?: (mood: NpcAnimationMood) => void;
+  onSpeechChange?: (speakerName: string, message: string, mood: NpcAnimationMood) => void;
   onClosed?: () => void;
 }
 
@@ -46,17 +47,23 @@ export function openNeighborhoodOfferModal(
 
   const renderModal = () => {
     if (dealState) {
+      hooks.onSpeechChange?.(
+        `${dealState.ownerName} · Pemilik`,
+        'Sepakat, silakan bawa unitnya!',
+        'happy',
+      );
       modal.open(
         `
         <div class="modal-header">
           <div class="modal-title text-high">Kesepakatan Pembelian!</div>
         </div>
-        <div class="kpi-tile neg-bubble happy" style="padding:14px;">
-          <strong style="display:block;font-size:14.5px;margin-bottom:4px;">${dealState.ownerName}: "Sepakat, silakan bawa unitnya!"</strong>
-          <div class="panel-sub">${dealState.vehicleName} dibeli seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong> dan sedang dikirim ke Bengkel Anda.</div>
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;">
+          <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealState.ownerName}: "Sepakat, silakan bawa unitnya!"</strong>
+          <div class="panel-sub">${dealState.vehicleName} dibeli seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong>.</div>
         </div>
       `,
         hooks.onClosed,
+        { dockSide: true },
       );
       return;
     }
@@ -83,43 +90,37 @@ export function openNeighborhoodOfferModal(
       return `<span class="patience-dot ${filled ? 'filled' : ''}"></span>`;
     }).join('');
 
-    const moodClass =
-      bubbleMood === 'annoyed'
-        ? 'annoyed'
-        : bubbleMood === 'happy'
-          ? 'happy'
-          : '';
-
     const offerMinus1 = Math.max(2_000_000, listing.askingPrice - 1_000_000);
     const offerMinus2 = Math.max(2_000_000, listing.askingPrice - 2_500_000);
     const offerMinus4 = Math.max(2_000_000, listing.askingPrice - 4_000_000);
+
+    hooks.onSpeechChange?.(
+      `${listing.ownerName} · ${listing.ownerPersonality}`,
+      listing.note,
+      bubbleMood,
+    );
 
     const card = modal.open(
       `
       <div class="modal-header">
         <div>
-          <div class="modal-title">Tawar Warga: ${listing.ownerName}</div>
-          <div class="panel-sub" style="display:flex;align-items:center;gap:6px;">
-            <span>${listing.ownerPersonality} · Kesabaran:</span>
+          <div class="modal-title">${v.name} (${v.year})</div>
+          <div class="panel-sub" style="display:flex;align-items:center;gap:5px;">
+            <span>${listing.ownerName} · Sabar:</span>
             <span class="patience-dots">${patienceHtml}</span>
           </div>
         </div>
         <button type="button" class="modal-close" id="nbr-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
       </div>
 
-      <div class="kpi-tile neg-bubble ${moodClass}" style="padding:10px 12px;">
-        <div style="font-size:13px;font-weight:700;">${v.name} (${v.year}) · ${Math.round(v.mileage / 1000)}rb km</div>
-        <div class="panel-sub" style="margin-top:4px;">"${listing.note}"</div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;">
         ${views
           .slice(0, 6)
           .map((comp) => {
             const tier =
               comp.value === null ? 'unknown' : getConditionTier(comp.value);
             return `
-              <div style="font-size:11.5px;">
+              <div style="font-size:11px;">
                 <div style="display:flex;justify-content:space-between;margin-bottom:2px;">
                   <span>${comp.label}</span>
                   <strong class="${comp.value === null ? 'panel-sub' : `text-${tier}`}">
@@ -141,39 +142,39 @@ export function openNeighborhoodOfferModal(
               </button>`
             : `<div class="panel-sub" style="display:flex;align-items:center;">Kondisi: <strong class="text-high" style="margin-left:4px;">${overall}%</strong></div>`
         }
-        <button type="button" class="btn" id="nbr-testdrive">${renderIcon('wheel', 15)}<span>Test Drive (15 dtk)</span></button>
+        <button type="button" class="btn" id="nbr-testdrive">${renderIcon('wheel', 14)}<span>Test Drive</span></button>
       </div>
 
-      <div class="kpi-row" style="grid-template-columns:1fr 1fr;margin-bottom:0;">
-        <div class="kpi-tile" style="padding:10px;">
+      <div class="kpi-row" style="grid-template-columns:1fr 1fr;margin-bottom:0;gap:6px;">
+        <div class="kpi-tile" style="padding:7px;">
           <div class="kpi-label">Harga Pemilik</div>
-          <div style="font-size:14.5px;font-weight:800;color:#fbbf24;margin-top:3px;">${formatIDR(listing.askingPrice)}</div>
-          <div class="kpi-note">Est. Restorasi: ${formatIDR(restoredEst)}</div>
+          <div style="font-size:13px;font-weight:800;color:#fbbf24;margin-top:2px;">${formatIDR(listing.askingPrice)}</div>
+          <div class="kpi-note">Est. ${formatIDR(restoredEst)}</div>
         </div>
-        <div class="kpi-tile" style="padding:10px;">
+        <div class="kpi-tile" style="padding:7px;">
           <div class="kpi-label">Saldo Anda</div>
-          <div style="font-size:14.5px;font-weight:800;margin-top:3px;" class="text-high">${formatIDR(state.balance)}</div>
+          <div style="font-size:13px;font-weight:800;margin-top:2px;" class="text-high">${formatIDR(state.balance)}</div>
         </div>
       </div>
 
       <div>
-        <label class="panel-sub" for="nbr-input" style="display:block;margin-bottom:6px;">Ajukan Tawaran Anda (IDR):</label>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <div style="display:flex;gap:6px;margin-bottom:6px;">
           <input type="number" id="nbr-input" class="input-control" min="1000000" step="500000" value="${offerMinus2}" />
           <button type="button" class="btn btn-primary" id="nbr-offer-btn" ${garageFull ? 'disabled' : ''}>Tawar</button>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" class="btn" data-nbr-preset="${offerMinus4}">-4 Juta</button>
-          <button type="button" class="btn" data-nbr-preset="${offerMinus2}">-2.5 Juta</button>
-          <button type="button" class="btn" data-nbr-preset="${offerMinus1}">-1 Juta</button>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
+          <button type="button" class="btn" data-nbr-preset="${offerMinus4}">-4 Jt</button>
+          <button type="button" class="btn" data-nbr-preset="${offerMinus2}">-2.5 Jt</button>
+          <button type="button" class="btn" data-nbr-preset="${offerMinus1}">-1 Jt</button>
         </div>
       </div>
 
       <button type="button" class="btn btn-positive btn-block" id="nbr-accept-ask" ${!canAffordAsk || garageFull ? 'disabled' : ''}>
-        ${garageFull ? 'Garasi Penuh' : `Beli Langsung (${formatIDR(listing.askingPrice)})`}
+        ${garageFull ? 'Garasi Penuh' : `Beli (${formatIDR(listing.askingPrice)})`}
       </button>
     `,
       hooks.onClosed,
+      { dockSide: true },
     );
 
     card.querySelector('#nbr-close')?.addEventListener('click', () => modal.close());

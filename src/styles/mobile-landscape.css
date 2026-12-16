@@ -493,27 +493,32 @@
 /* Modal */
 .modal-card {
   width: 100%;
-  max-width: 520px;
-  max-height: 88dvh;
+  max-width: min(440px, 88vw);
+  max-height: 84dvh;
   overflow-y: auto;
   background: var(--surface-panel);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
-  padding: 20px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
+}
+
+.modal-card.dock-side {
+  max-width: min(355px, 47vw);
+  max-height: calc(100dvh - 18px);
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .modal-title {
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 800;
 }
 
@@ -720,6 +725,92 @@
   border-color: var(--accent-primary);
   background: rgba(245, 158, 11, 0.24);
   color: #fde68a;
+}
+
+/* 3D Overhead NPC Chat Cloud & Workshop Before/After Preview */
+.npc-speech-cloud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: min(250px, 44vw);
+  padding: 8px 11px;
+  border-radius: 14px;
+  background: rgba(248, 250, 252, 0.97);
+  color: #0f172a;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.45);
+  pointer-events: none;
+  will-change: transform;
+  z-index: 4;
+}
+
+.npc-speech-cloud::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 9px solid rgba(248, 250, 252, 0.97);
+}
+
+.npc-speech-cloud.happy {
+  border-color: #10b981;
+}
+
+.npc-speech-cloud.annoyed {
+  border-color: #ef4444;
+}
+
+.npc-speech-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #b45309;
+  margin-bottom: 2px;
+}
+
+.npc-speech-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #0f172a;
+}
+
+.ws-preview-card {
+  background: var(--bg-canvas);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.ws-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ws-paint-compare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.ws-swatch-chip {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  display: inline-block;
+  flex-shrink: 0;
 }
 
 #sim-hud-controls {
@@ -1428,10 +1519,55 @@
   }
 
   .modal-card {
-    max-width: min(560px, 92vw);
-    max-height: 92dvh;
-    padding: 14px 16px;
-    gap: 10px;
+    max-width: min(390px, 74vw);
+    max-height: 82dvh;
+    padding: 10px 12px;
+    gap: 7px;
+    border-radius: 12px;
+  }
+
+  .modal-card.dock-side {
+    max-width: min(345px, 48vw);
+    max-height: calc(100dvh - 14px);
+  }
+
+  .modal-card .modal-title {
+    font-size: 13.5px;
+  }
+
+  .modal-card .modal-close {
+    width: 32px;
+    height: 32px;
+  }
+
+  .modal-card .panel-sub {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .modal-card .kpi-tile {
+    padding: 7px 9px;
+  }
+
+  .modal-card .kpi-val {
+    font-size: 13px;
+  }
+
+  .modal-card .btn {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+
+  .modal-card .input-control {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .npc-speech-cloud {
+    max-width: min(220px, 44vw);
+    padding: 6px 9px;
   }
 
   #bottom-bar {

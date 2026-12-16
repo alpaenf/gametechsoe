@@ -33,6 +33,7 @@ import {
   buildCompactDealershipWorld,
   type AABB2D,
   type BuiltWorldHub,
+  type WorldSpot,
 } from '@/world/WorldBuilder';
 import { disposeObject3D } from './DisposalUtils';
 import { VehicleMeshFactory, type VehiclePartsRig } from './VehicleMeshFactory';
@@ -179,21 +180,27 @@ export class WorldSceneManager {
   private readonly ambientWalkers: AmbientWalker[] = [];
 
   private readonly vehicleMeshesById = new Map<string, THREE.Group>();
+  private readonly vehicleBaseY = new Map<string, number>();
+  private readonly workshopLiftTargets = new Map<string, number>();
   private readonly ownedVehiclesById = new Map<string, Vehicle>();
   private readonly vehicleOpenStates = new Map<
     string,
     { leftDoor: number; rightDoor: number; hood: number }
   >();
   private readonly negotiableNpcsById = new Map<string, CharacterRig>();
+  private readonly npcNamesById = new Map<string, string>();
   private readonly seenBuyerOfferIds = new Set<string>();
   private readonly walkingNpcs = new Map<
     string,
-    { rig: CharacterRig; targetX: number; targetZ: number; faceX: number; faceZ: number }
+    {
+      rig: CharacterRig;
+      waypoints: Array<{ x: number; z: number }>;
+      faceX: number;
+      faceZ: number;
+      name: string;
+    }
   >();
-  private readonly parkedOverrides = new Map<
-    string,
-    { x: number; z: number; ry: number }
-  >();
+  private readonly parkedOverrides = new Map<string, WorldSpot>();
   private readonly lastVehicleLocation = new Map<string, string>();
   private readonly particleBursts: ActiveParticleBurst[] = [];
 
@@ -212,6 +219,15 @@ export class WorldSceneManager {
 
   private activeNegotiationNpcId: string | null = null;
   private negotiationMood: NpcAnimationMood = 'talking';
+  private activeSpeechState: {
+    npcId: string;
+    speakerName: string;
+    message: string;
+    mood: NpcAnimationMood;
+  } | null = null;
+  private readonly speechBubbleEl: HTMLDivElement | null;
+  private readonly speechNameEl: HTMLDivElement | null;
+  private readonly speechTextEl: HTMLDivElement | null;
   private readonly negoCamPos = new THREE.Vector3();
   private readonly negoCamLook = new THREE.Vector3();
 
@@ -309,6 +325,25 @@ export class WorldSceneManager {
       'webglcontextlost',
       this.onContextLostBound,
     );
+
+    if (typeof document !== 'undefined') {
+      const bubble = document.createElement('div');
+      bubble.className = 'npc-speech-cloud';
+      bubble.style.display = 'none';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'npc-speech-name';
+      const textEl = document.createElement('div');
+      textEl.className = 'npc-speech-text';
+      bubble.append(nameEl, textEl);
+      this.labelsLayer.appendChild(bubble);
+      this.speechBubbleEl = bubble;
+      this.speechNameEl = nameEl;
+      this.speechTextEl = textEl;
+    } else {
+      this.speechBubbleEl = null;
+      this.speechNameEl = null;
+      this.speechTextEl = null;
+    }
   }
 
   private setupLights(): void {
@@ -683,22 +718,93 @@ export class WorldSceneManager {
       const npcPos = rig.root.position;
       const fwdX = Math.sin(rig.root.rotation.y);
       const fwdZ = Math.cos(rig.root.rotation.y);
+      const rightX = fwdZ;
+      const rightZ = -fwdX;
+      // Frame NPC on the left third so the right-docked compact popup never covers the speaker or speech cloud
       this.negoCamPos.set(
-        npcPos.x + fwdX * 2.4 + 0.9,
-        1.75,
-        npcPos.z + fwdZ * 2.4 + 0.5,
+        npcPos.x + fwdX * 2.9 + rightX * 0.65,
+        1.82,
+        npcPos.z + fwdZ * 2.9 + rightZ * 0.65,
       );
-      this.negoCamLook.set(npcPos.x, 1.35, npcPos.z);
+      this.negoCamLook.set(
+        npcPos.x + rightX * 0.72,
+        1.52,
+        npcPos.z + rightZ * 0.72,
+      );
+    }
+  }
+
+  setNegotiationSpeech(
+    npcTargetId: string,
+    speakerName: string,
+    message: string,
+    mood: NpcAnimationMood = 'talking',
+  ): void {
+    this.negotiationMood = mood;
+    this.activeSpeechState = {
+      npcId: npcTargetId,
+      speakerName,
+      message,
+      mood,
+    };
+    this.labelsLayer.classList.add('negotiating-front');
+    if (this.speechBubbleEl && this.speechNameEl && this.speechTextEl) {
+      this.speechBubbleEl.className = `npc-speech-cloud ${mood === 'happy' ? 'happy' : mood === 'annoyed' ? 'annoyed' : ''}`;
+      this.speechNameEl.textContent = speakerName;
+      this.speechTextEl.textContent = message;
+    }
+  }
+
+  clearNegotiationSpeech(): void {
+    this.activeSpeechState = null;
+    this.labelsLayer.classList.remove('negotiating-front');
+    if (this.speechBubbleEl) {
+      this.speechBubbleEl.style.display = 'none';
     }
   }
 
   setNegotiationMood(mood: NpcAnimationMood): void {
     this.negotiationMood = mood;
+    if (this.activeSpeechState) {
+      this.activeSpeechState.mood = mood;
+      if (this.speechBubbleEl) {
+        this.speechBubbleEl.className = `npc-speech-cloud ${mood === 'happy' ? 'happy' : mood === 'annoyed' ? 'annoyed' : ''}`;
+      }
+    }
   }
 
   stopNegotiationFocus(): void {
     this.activeNegotiationNpcId = null;
     this.negotiationMood = 'idle';
+    this.clearNegotiationSpeech();
+  }
+
+  previewVehiclePaint(
+    vehicleId: string,
+    colorHex: string,
+    finish: 'gloss' | 'matte',
+  ): void {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!rig?.paintMat) return;
+    rig.paintMat.color.set(colorHex);
+    rig.paintMat.roughness = finish === 'matte' ? 0.82 : 0.24;
+    rig.paintMat.metalness = finish === 'matte' ? 0.15 : 0.55;
+    rig.paintMat.needsUpdate = true;
+  }
+
+  clearVehiclePaintPreview(vehicleId: string): void {
+    const v = this.ownedVehiclesById.get(vehicleId);
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!v || !rig?.paintMat) return;
+    const paintScore = (v.cond.paint + v.cond.clean) / 200;
+    rig.paintMat.color.set(v.color || '#dc2626');
+    rig.paintMat.roughness =
+      v.finish === 'matte' ? 0.82 : clamp(0.72 - paintScore * 0.52, 0.16, 0.78);
+    rig.paintMat.metalness =
+      v.finish === 'matte' ? 0.15 : clamp(0.15 + paintScore * 0.45, 0.12, 0.65);
+    rig.paintMat.needsUpdate = true;
   }
 
   triggerWorkshopEffect(
@@ -707,6 +813,15 @@ export class WorldSceneManager {
   ): void {
     const mesh = this.vehicleMeshesById.get(vehicleId);
     if (!mesh) return;
+
+    if (kind === 'repair') {
+      this.workshopLiftTargets.set(vehicleId, 0.48);
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          this.workshopLiftTargets.set(vehicleId, 0);
+        }, 1500);
+      }
+    }
 
     const color =
       kind === 'paint' ? 0xf59e0b : kind === 'clean' ? 0x38bdf8 : 0xfbbf24;
@@ -844,8 +959,11 @@ export class WorldSceneManager {
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
     this.vehicleMeshesById.clear();
+    this.vehicleBaseY.clear();
+    this.workshopLiftTargets.clear();
     this.ownedVehiclesById.clear();
     this.negotiableNpcsById.clear();
+    this.npcNamesById.clear();
     this.walkingNpcs.clear();
     this.dynamicColliders.length = 0;
     this.targets = [];
@@ -868,10 +986,13 @@ export class WorldSceneManager {
       kind: 'market_vehicle' | 'workshop_vehicle' | 'showroom_vehicle',
       actionText: string,
       subtitle: string,
+      spotY = 0,
     ) => {
       const mesh = this.meshFactory.create(v, realShadows);
-      mesh.position.set(x, 0.04, z);
+      const baseY = spotY + 0.04;
+      mesh.position.set(x, baseY, z);
       mesh.rotation.y = ry;
+      this.vehicleBaseY.set(v.id, baseY);
       const savedOpen = this.vehicleOpenStates.get(v.id);
       const rig = mesh.userData.rig as VehiclePartsRig | undefined;
       if (savedOpen && rig) {
@@ -946,6 +1067,7 @@ export class WorldSceneManager {
       sellerRig.root.rotation.y = Math.atan2(spot.x - sellerX, spot.z - sellerZ);
       this.npcsGroup.add(sellerRig.root);
       this.negotiableNpcsById.set(v.id, sellerRig);
+      this.npcNamesById.set(v.id, `${sellerName} · Penjual`);
     });
 
     // 2. Workshop vehicles
@@ -967,6 +1089,7 @@ export class WorldSceneManager {
         'workshop_vehicle',
         `Perbaiki ${v.name}`,
         `${v.name} · ${overall}% (${statusTag})`,
+        override ? 0 : (spot.y ?? 0),
       );
     });
 
@@ -1019,11 +1142,16 @@ export class WorldSceneManager {
         'showroom_vehicle',
         `Kelola Harga ${v.name}`,
         `${v.name} · ${formatIDR(v.askingPrice)} · ${statusTag}`,
+        override ? 0 : (spot.y ?? 0),
       );
       offers.forEach((off, oIdx) => {
-        const npcX = spot.x + (oIdx === 0 ? -1.85 : 1.85);
-        const npcZ =
-          spot.z + (spot.z > 25 ? -1.4 : 1.3);
+        const isRaisedLift = !override && Boolean(spot.y && spot.y > 0);
+        const npcX = isRaisedLift
+          ? spot.x + (oIdx === 0 ? -0.9 : 0.9)
+          : spot.x + (oIdx === 0 ? -1.85 : 1.85);
+        const npcZ = isRaisedLift
+          ? spot.z + 2.85
+          : spot.z + (spot.z > 25 ? -1.4 : 1.3);
         const npc: CharacterRig = createCharacterRig(
           resolveNpcAppearance(
             off.customerName,
@@ -1034,13 +1162,19 @@ export class WorldSceneManager {
         this.seenBuyerOfferIds.add(off.id);
 
         if (isNewBuyer) {
-          npc.root.position.set(entryX + (oIdx === 0 ? -1.5 : 1.5), 0, entryZ);
+          // Walk in visibly along street sidewalk -> entrance doorway -> inside to vehicle
+          const streetSideX = entryX + (oIdx === 0 ? -5.8 : 5.8);
+          const streetSideZ = entryZ > 20 ? 29.0 : 2.6;
+          npc.root.position.set(streetSideX, 0, streetSideZ);
           this.walkingNpcs.set(off.id, {
             rig: npc,
-            targetX: npcX,
-            targetZ: npcZ,
+            waypoints: [
+              { x: entryX + (oIdx === 0 ? -0.6 : 0.6), z: entryZ },
+              { x: npcX, z: npcZ },
+            ],
             faceX: spot.x,
             faceZ: spot.z,
+            name: `${off.customerName} · Pembeli`,
           });
         } else {
           npc.root.position.set(npcX, 0, npcZ);
@@ -1052,6 +1186,7 @@ export class WorldSceneManager {
 
         this.npcsGroup.add(npc.root);
         this.negotiableNpcsById.set(off.id, npc);
+        this.npcNamesById.set(off.id, `${off.customerName} · Pembeli`);
 
         this.targets.push({
           kind: 'buyer_offer',
@@ -1203,6 +1338,7 @@ export class WorldSceneManager {
       ownerRig.root.rotation.y = Math.atan2(spot.x - ownerX, spot.z - ownerZ);
       this.npcsGroup.add(ownerRig.root);
       this.negotiableNpcsById.set(item.id, ownerRig);
+      this.npcNamesById.set(item.id, `${item.ownerName} · Pemilik`);
 
       this.targets.push({
         kind: 'neighborhood_owner',
@@ -1352,6 +1488,38 @@ export class WorldSceneManager {
     }
   }
 
+  private updateSpeechBubble(): void {
+    const bubble = this.speechBubbleEl;
+    if (!bubble) return;
+    if (!this.exploreMode || !this.activeSpeechState) {
+      bubble.style.display = 'none';
+      return;
+    }
+
+    const rig = this.negotiableNpcsById.get(this.activeSpeechState.npcId);
+    if (!rig) {
+      bubble.style.display = 'none';
+      return;
+    }
+
+    this.scratchVec
+      .set(rig.root.position.x, rig.root.position.y + 2.02, rig.root.position.z)
+      .project(this.cameraRig.camera);
+
+    if (this.scratchVec.z > 1) {
+      bubble.style.display = 'none';
+      return;
+    }
+
+    const rawX = (this.scratchVec.x * 0.5 + 0.5) * this.viewportW;
+    const rawY = (-this.scratchVec.y * 0.5 + 0.5) * this.viewportH;
+    const clampedX = clamp(rawX, 95, Math.max(100, this.viewportW * 0.52));
+    const clampedY = clamp(rawY, 68, Math.max(80, this.viewportH - 52));
+
+    bubble.style.display = 'block';
+    bubble.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+  }
+
   private updateFloatingLabels(): void {
     if (!this.exploreMode || this.isDriving() || this.activeNegotiationNpcId) {
       this.clearFloatingLabels();
@@ -1360,16 +1528,55 @@ export class WorldSceneManager {
 
     const px = this.player.position.x;
     const pz = this.player.position.z;
-    const nearby: { target: InteractionTarget; distSq: number }[] = [];
+    const nearby: {
+      x: number;
+      z: number;
+      y: number;
+      label: string;
+      active: boolean;
+      distSq: number;
+    }[] = [];
+
+    for (const [id, walk] of this.walkingNpcs.entries()) {
+      const wx = walk.rig.root.position.x;
+      const wz = walk.rig.root.position.z;
+      const distSq = (px - wx) ** 2 + (pz - wz) ** 2;
+      if (distSq <= 420) {
+        nearby.push({
+          x: wx,
+          z: wz,
+          y: 2.08,
+          label: `${walk.name} · Masuk Toko`,
+          active: true,
+          distSq: Math.max(1, distSq * 0.5),
+        });
+      }
+      void id;
+    }
 
     for (const t of this.targets) {
+      if (t.kind === 'buyer_offer' && this.walkingNpcs.has(t.id)) continue;
       const distSq = (px - t.x) ** 2 + (pz - t.z) ** 2;
       if (distSq <= 170) {
-        nearby.push({ target: t, distSq });
+        const isActive =
+          this.activeTarget?.kind === t.kind && this.activeTarget?.id === t.id;
+        const npcKey =
+          t.kind === 'market_vehicle' ||
+          t.kind === 'buyer_offer' ||
+          t.kind === 'neighborhood_owner'
+            ? t.id
+            : null;
+        const npcRig = npcKey ? this.negotiableNpcsById.get(npcKey) : undefined;
+        const npcTag = npcKey ? this.npcNamesById.get(npcKey) : undefined;
+        const lx = npcRig ? npcRig.root.position.x : t.x;
+        const lz = npcRig ? npcRig.root.position.z : t.z;
+        const ly = npcRig ? 2.08 : t.kind === 'anchor' ? 2.15 : 2.3;
+        const label = npcTag ? `${npcTag} · ${t.label}` : t.label;
+        nearby.push({ x: lx, z: lz, y: ly, label, active: isActive, distSq });
       }
     }
     nearby.sort((a, b) => a.distSq - b.distSq);
-    const maxLabels = Math.min(4, nearby.length);
+    const maxLabels = Math.min(5, nearby.length);
 
     while (this.labelPool.length < maxLabels) {
       const el = document.createElement('div');
@@ -1386,14 +1593,8 @@ export class WorldSceneManager {
         continue;
       }
 
-      const yOffset =
-        item.target.kind === 'buyer_offer' ||
-        item.target.kind === 'neighborhood_owner' ||
-        item.target.kind === 'anchor'
-          ? 2.15
-          : 2.3;
       this.scratchVec
-        .set(item.target.x, yOffset, item.target.z)
+        .set(item.x, item.y, item.z)
         .project(this.cameraRig.camera);
 
       if (this.scratchVec.z > 1) {
@@ -1403,14 +1604,11 @@ export class WorldSceneManager {
 
       const sx = (this.scratchVec.x * 0.5 + 0.5) * this.viewportW;
       const sy = (-this.scratchVec.y * 0.5 + 0.5) * this.viewportH;
-      const isActive =
-        this.activeTarget?.kind === item.target.kind &&
-        this.activeTarget?.id === item.target.id;
 
       el.style.display = 'block';
       el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-      el.classList.toggle('active', isActive);
-      el.textContent = item.target.label;
+      el.classList.toggle('active', item.active);
+      el.textContent = item.label;
     }
   }
 
@@ -1708,25 +1906,44 @@ export class WorldSceneManager {
       this.stepVehicleArticulation(dt);
       this.stepAmbientLife(dt, elapsed);
 
-      // Step walk-in buyers toward their showroom cars
+      // Animate hydraulic workshop service lifts
+      for (const [vid, liftOffset] of this.workshopLiftTargets.entries()) {
+        const mesh = this.vehicleMeshesById.get(vid);
+        const baseY = this.vehicleBaseY.get(vid) ?? 0.04;
+        if (mesh && this.drive.activeVehicleId !== vid) {
+          const targetY = baseY + liftOffset;
+          mesh.position.y += (targetY - mesh.position.y) * Math.min(1, dt * 6);
+        }
+      }
+
+      // Step walk-in buyers along street sidewalk -> entrance -> vehicle
       for (const [id, walk] of this.walkingNpcs.entries()) {
-        const dx = walk.targetX - walk.rig.root.position.x;
-        const dz = walk.targetZ - walk.rig.root.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist <= 0.12) {
-          walk.rig.root.position.set(walk.targetX, 0, walk.targetZ);
-          walk.rig.root.rotation.y = Math.atan2(
-            walk.faceX - walk.targetX,
-            walk.faceZ - walk.targetZ,
-          );
+        const wp = walk.waypoints[0];
+        if (!wp) {
           animateCharacterWalk(walk.rig, 0, elapsed);
           this.walkingNpcs.delete(id);
+          continue;
+        }
+        const dx = wp.x - walk.rig.root.position.x;
+        const dz = wp.z - walk.rig.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.14) {
+          walk.rig.root.position.set(wp.x, 0, wp.z);
+          walk.waypoints.shift();
+          if (walk.waypoints.length === 0) {
+            walk.rig.root.rotation.y = Math.atan2(
+              walk.faceX - wp.x,
+              walk.faceZ - wp.z,
+            );
+            animateCharacterWalk(walk.rig, 0, elapsed);
+            this.walkingNpcs.delete(id);
+          }
         } else {
-          const stepDist = Math.min(dist, 2.4 * dt);
+          const stepDist = Math.min(dist, 2.7 * dt);
           walk.rig.root.position.x += (dx / dist) * stepDist;
           walk.rig.root.position.z += (dz / dist) * stepDist;
           walk.rig.root.rotation.y = Math.atan2(dx, dz);
-          animateCharacterWalk(walk.rig, 0.85, elapsed);
+          animateCharacterWalk(walk.rig, 0.9, elapsed);
         }
       }
 
@@ -1901,6 +2118,7 @@ export class WorldSceneManager {
             1 - Math.exp(-dt * 8),
           );
           this.cameraRig.camera.lookAt(this.negoCamLook);
+          this.updateSpeechBubble();
         } else {
           this.headlightSpot.intensity = 0;
           this.player.step(
@@ -1912,6 +2130,7 @@ export class WorldSceneManager {
           this.cameraRig.step(dt, this.player.position);
           this.evaluateProximity();
           this.updateFloatingLabels();
+          this.updateSpeechBubble();
         }
       } else {
         this.menuOrbitAngle += dt * 0.14;

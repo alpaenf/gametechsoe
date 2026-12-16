@@ -14,6 +14,7 @@ import type { NpcAnimationMood } from '@/world/CharacterMesh';
 
 export interface InspectionModalHooks {
   onMoodChange?: (mood: NpcAnimationMood) => void;
+  onSpeechChange?: (speakerName: string, message: string, mood: NpcAnimationMood) => void;
   onClosed?: () => void;
 }
 
@@ -53,17 +54,23 @@ export function openInspectionModal(
 
   const renderContent = () => {
     if (dealState) {
+      hooks.onSpeechChange?.(
+        `${dealState.sellerName} · Penjual`,
+        'Siap bos, bungkus bawa ke bengkel!',
+        'happy',
+      );
       modal.open(
         `
         <div class="modal-header">
           <div class="modal-title text-high">Deal Tercapai!</div>
         </div>
-        <div class="kpi-tile neg-bubble happy" style="padding:14px;">
-          <strong style="display:block;font-size:14.5px;margin-bottom:4px;">${dealState.sellerName}: "Siap bos, bungkus bawa ke bengkel!"</strong>
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;">
+          <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealState.sellerName}: "Siap bos, bungkus bawa ke bengkel!"</strong>
           <div class="panel-sub">${dealState.vehicleName} berhasil Anda beli seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong>.</div>
         </div>
       `,
         handleCloseCleanup,
+        { dockSide: true },
       );
       return;
     }
@@ -96,12 +103,13 @@ export function openInspectionModal(
       return `<span class="patience-dot ${filled ? 'filled' : ''}"></span>`;
     }).join('');
 
-    const moodClass =
-      bubbleMood === 'annoyed'
-        ? 'annoyed'
-        : bubbleMood === 'happy'
-          ? 'happy'
-          : '';
+    const spokenText =
+      neg.lastReply ?? `Saya buka harga ${formatIDR(v.askingPrice)}, silakan tawar.`;
+    hooks.onSpeechChange?.(
+      `${neg.sellerName} · ${neg.sellerStyle}`,
+      spokenText,
+      bubbleMood,
+    );
 
     const offer5 = Math.max(2_000_000, Math.round((v.askingPrice * 0.95) / 500_000) * 500_000);
     const offer10 = Math.max(2_000_000, Math.round((v.askingPrice * 0.9) / 500_000) * 500_000);
@@ -113,21 +121,15 @@ export function openInspectionModal(
       <div class="modal-header">
         <div>
           <div class="modal-title">${v.name} (${v.year})</div>
-          <div class="panel-sub">${v.brand} · ${v.label} · ${v.mileage.toLocaleString('id-ID')} km</div>
+          <div class="panel-sub">${v.brand} · ${Math.round(v.mileage / 1000)}rb km · Penjual: <strong>${neg.sellerName}</strong></div>
         </div>
         <div class="patience-dots" title="Kesabaran Penjual">
-          <span>${neg.sellerName} · Sabar:</span>
           ${patienceHtml}
-          <button type="button" class="modal-close" id="ins-close" aria-label="Tutup" style="margin-left:8px;">${renderIcon('close', 16)}</button>
+          <button type="button" class="modal-close" id="ins-close" aria-label="Tutup" style="margin-left:6px;">${renderIcon('close', 16)}</button>
         </div>
       </div>
 
-      <div class="kpi-tile neg-bubble ${moodClass}" style="padding:10px 12px;">
-        <div style="font-size:12.5px;font-weight:700;">"${neg.lastReply ?? `Saya buka harga di ${formatIDR(v.askingPrice)}, silakan tawar.`}"</div>
-        <div class="panel-sub" style="margin-top:2px;">${neg.sellerName} · ${neg.sellerStyle}</div>
-      </div>
-
-      <div style="display:flex;flex-direction:column;gap:7px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;">
         ${views
           .map((comp) => {
             const tier =
@@ -135,10 +137,10 @@ export function openInspectionModal(
             const width = comp.value === null ? 100 : comp.value;
             return `
               <div>
-                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:2px;">
+                <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;">
                   <span>${comp.label}</span>
                   <strong class="${comp.value === null ? 'panel-sub' : `text-${tier}`}">
-                    ${comp.value === null ? 'Tersembunyi (Perlu Cek)' : `${comp.value}% (${comp.statusText})`}
+                    ${comp.value === null ? '?' : `${comp.value}%`}
                   </strong>
                 </div>
                 <div class="bar-track">
@@ -154,14 +156,13 @@ export function openInspectionModal(
         !fullyInspected
           ? `
         <button type="button" class="btn btn-info btn-block" id="ins-deep-btn" ${canAffordInspect ? '' : 'disabled'}>
-          Inspeksi Mendalam (${formatIDR(DEEP_INSPECTION_FEE)}) — Ungkap Mesin &amp; Risiko Tersembunyi
+          Cek Mesin (${formatIDR(DEEP_INSPECTION_FEE)})
         </button>
       `
           : `
-        <div class="kpi-tile" style="padding:9px 12px;">
-          <div class="kpi-label">Hasil Inspeksi Lengkap (${overall}%)</div>
-          <div style="font-size:12.5px;margin-top:2px;">
-            Perkiraan Biaya Restorasi Penuh: <strong class="text-mid">${formatIDR(estRepair ?? 0)}</strong>
+        <div class="kpi-tile" style="padding:7px 9px;">
+          <div style="font-size:11.5px;">
+            Kondisi <strong>${overall}%</strong> · Est. Restorasi: <strong class="text-mid">${formatIDR(estRepair ?? 0)}</strong>
           </div>
         </div>
       `
@@ -171,23 +172,22 @@ export function openInspectionModal(
         <div class="kpi-tile">
           <div class="kpi-label">Harga Penjual</div>
           <div class="kpi-val ${canAffordBuy ? 'text-high' : 'text-low'}">${formatIDR(v.askingPrice)}</div>
-          <div class="kpi-note">Saldo Anda: ${formatIDR(state.balance)}</div>
+          <div class="kpi-note">Saldo: ${formatIDR(state.balance)}</div>
         </div>
         <div class="kpi-tile">
           <div class="kpi-label">Est. Nilai Restorasi</div>
           <div class="kpi-val" style="color:#93c5fd;">${formatIDR(restoredEst)}</div>
-          <div class="kpi-note">Nilai wajar saat ini: ${fullyInspected ? formatIDR(fairNow) : 'Perlu inspeksi'}</div>
+          <div class="kpi-note">${fullyInspected ? `Wajar: ${formatIDR(fairNow)}` : 'Perlu cek'}</div>
         </div>
       </div>
 
-      <div class="upgrade-row" style="padding:10px 12px;gap:8px;">
-        <div class="kpi-label">Nego Harga ke Penjual</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn" data-ins-quick="${offer5}" ${!canHaggle || garageFull ? 'disabled' : ''}>-5% (${formatIDR(offer5)})</button>
-          <button type="button" class="btn" data-ins-quick="${offer10}" ${!canHaggle || garageFull ? 'disabled' : ''}>-10% (${formatIDR(offer10)})</button>
-          <button type="button" class="btn" data-ins-quick="${offer15}" ${!canHaggle || garageFull ? 'disabled' : ''}>-15% (${formatIDR(offer15)})</button>
+      <div class="upgrade-row" style="padding:8px 10px;gap:6px;">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button type="button" class="btn" data-ins-quick="${offer5}" ${!canHaggle || garageFull ? 'disabled' : ''}>-5%</button>
+          <button type="button" class="btn" data-ins-quick="${offer10}" ${!canHaggle || garageFull ? 'disabled' : ''}>-10%</button>
+          <button type="button" class="btn" data-ins-quick="${offer15}" ${!canHaggle || garageFull ? 'disabled' : ''}>-15%</button>
         </div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:6px;">
           <input type="number" id="ins-offer-input" class="input-control" step="500000" min="1000000" value="${offer10}" ${!canHaggle ? 'disabled' : ''} />
           <button type="button" class="btn btn-info" id="ins-offer-btn" ${!canHaggle || garageFull ? 'disabled' : ''}>
             ${canHaggle ? 'Tawar' : 'Harga Pas'}
@@ -198,7 +198,7 @@ export function openInspectionModal(
       <div class="menu-row-2">
         ${
           onTestDrive
-            ? `<button type="button" class="btn" id="ins-testdrive">${renderIcon('wheel', 15)}<span>Test Drive (15 dtk)</span></button>`
+            ? `<button type="button" class="btn" id="ins-testdrive">${renderIcon('wheel', 14)}<span>Test Drive</span></button>`
             : '<button type="button" class="btn" id="ins-cancel">Tutup</button>'
         }
         <button type="button" class="btn btn-primary" id="ins-buy" ${!canAffordBuy || garageFull ? 'disabled' : ''}>
@@ -207,6 +207,7 @@ export function openInspectionModal(
       </div>
     `,
       handleCloseCleanup,
+      { dockSide: true },
     );
 
     const submitOffer = (amount: number) => {

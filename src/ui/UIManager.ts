@@ -202,7 +202,11 @@ export class UIManager {
 
     this.bottomBar = new BottomBar(session, sfx, {
       onSelectVehicle: (vehicleId) => {
+        if (this.workshopState.selectedVehicleId && this.workshopState.selectedVehicleId !== vehicleId) {
+          this.worldScene.clearVehiclePaintPreview(this.workshopState.selectedVehicleId);
+        }
         this.workshopState.selectedVehicleId = vehicleId;
+        this.workshopState.lastResultNote = undefined;
         const picked = this.session.store
           .getState()
           .vehicles.find((v) => v.id === vehicleId);
@@ -1156,6 +1160,8 @@ export class UIManager {
           },
           {
             onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+            onSpeechChange: (name, msg, mood) =>
+              this.worldScene.setNegotiationSpeech(t.id, name, msg, mood),
             onClosed: () => this.worldScene.stopNegotiationFocus(),
           },
         );
@@ -1193,6 +1199,8 @@ export class UIManager {
         () => this.renderActiveView(),
         {
           onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+          onSpeechChange: (name, msg, mood) =>
+            this.worldScene.setNegotiationSpeech(t.id, name, msg, mood),
           onClosed: () => this.worldScene.stopNegotiationFocus(),
         },
       );
@@ -1214,6 +1222,8 @@ export class UIManager {
           },
           {
             onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+            onSpeechChange: (name, msg, mood) =>
+              this.worldScene.setNegotiationSpeech(t.id, name, msg, mood),
             onClosed: () => this.worldScene.stopNegotiationFocus(),
             onTestDrive: (veh) => {
               this.worldScene.stopNegotiationFocus();
@@ -1486,6 +1496,10 @@ export class UIManager {
     if (this.smartphone.isOpen()) {
       this.smartphone.close();
     }
+    if (this.currentView === 'workshop' && view !== 'workshop' && this.workshopState.selectedVehicleId) {
+      this.worldScene.clearVehiclePaintPreview(this.workshopState.selectedVehicleId);
+      this.workshopState.lastResultNote = undefined;
+    }
     this.currentView = view;
     this.hud.setActiveState(view, false);
     this.hud.refresh();
@@ -1617,6 +1631,15 @@ export class UIManager {
           onSelectComponent: (key) => {
             this.workshopState.selectedComponent = key;
             if (this.workshopState.selectedVehicleId) {
+              if (key === 'paint') {
+                this.worldScene.previewVehiclePaint(
+                  this.workshopState.selectedVehicleId,
+                  this.workshopState.selectedPaintHex,
+                  this.workshopState.selectedFinish,
+                );
+              } else {
+                this.worldScene.clearVehiclePaintPreview(this.workshopState.selectedVehicleId);
+              }
               this.worldScene.setVehiclePartsOpen(
                 this.workshopState.selectedVehicleId,
                 {
@@ -1629,10 +1652,24 @@ export class UIManager {
           },
           onSelectPaint: (hex: string) => {
             this.workshopState.selectedPaintHex = hex;
+            if (this.workshopState.selectedVehicleId) {
+              this.worldScene.previewVehiclePaint(
+                this.workshopState.selectedVehicleId,
+                hex,
+                this.workshopState.selectedFinish,
+              );
+            }
             this.renderActiveView();
           },
           onSelectFinish: (fin: PaintFinish) => {
             this.workshopState.selectedFinish = fin;
+            if (this.workshopState.selectedVehicleId) {
+              this.worldScene.previewVehiclePaint(
+                this.workshopState.selectedVehicleId,
+                this.workshopState.selectedPaintHex,
+                fin,
+              );
+            }
             this.renderActiveView();
           },
           onRepairDone: () => {

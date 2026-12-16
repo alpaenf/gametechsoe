@@ -12,7 +12,7 @@ import {
   calcMarketValue,
   calcOverallCondition,
 } from '@/economy/ValuationService';
-import { formatIDR, getConditionTier } from '@/utils/format';
+import { formatIDR, getConditionTier, clamp } from '@/utils/format';
 
 export interface WorkshopViewState {
   selectedVehicleId: string | null;
@@ -20,6 +20,7 @@ export interface WorkshopViewState {
   selectedPaintHex: string;
   selectedFinish: PaintFinish;
   isRepairing: boolean;
+  lastResultNote?: string;
 }
 
 export interface WorkshopCallbacks {
@@ -76,6 +77,33 @@ export function renderWorkshopView(
   const discPct = Math.round(session.spareparts.getToolDiscount() * 100);
   const alreadyMax = validComp !== 'paint' && quote.currentCond >= 100;
   const batteryStock = session.spareparts.getStock('battery');
+
+  // Compute exact Before -> After simulation preview
+  const scannerBonus = state.upgrades.includes('scanner_1') ? 8 : 0;
+  const previewAfterCondVal =
+    validComp === 'paint' || validComp === 'clean'
+      ? 100
+      : clamp(quote.currentCond + quote.gain + scannerBonus, 0, 100);
+  const previewVehicle: Vehicle = {
+    ...vehicle,
+    color: validComp === 'paint' ? viewState.selectedPaintHex : vehicle.color,
+    finish: validComp === 'paint' ? viewState.selectedFinish : vehicle.finish,
+    cond: {
+      ...vehicle.cond,
+      [validComp]: previewAfterCondVal,
+    },
+  };
+  const afterOverall = calcOverallCondition(previewVehicle.cond, previewVehicle.category);
+  const afterFairVal = calcMarketValue(previewVehicle);
+  const valGain = Math.max(0, afterFairVal - fairVal);
+  const oldSwatchName =
+    PAINT_SWATCHES.find((s) => s.hex.toLowerCase() === vehicle.color.toLowerCase())?.name ??
+    vehicle.color;
+  const newSwatchName =
+    PAINT_SWATCHES.find((s) => s.hex.toLowerCase() === viewState.selectedPaintHex.toLowerCase())?.name ??
+    viewState.selectedPaintHex;
+  const finishLabel = viewState.selectedFinish === 'matte' ? 'Matte' : 'Glossy';
+  const prevFinishLabel = vehicle.finish === 'matte' ? 'Matte' : 'Glossy';
 
   const prevScroll = stage.querySelector<HTMLElement>('.panel-scroll')?.scrollTop ?? 0;
 
@@ -150,6 +178,37 @@ export function renderWorkshopView(
           `
               : ''
           }
+
+          ${
+            viewState.lastResultNote
+              ? `<div class="kpi-tile" style="padding:7px 9px;border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.12);font-size:11.5px;font-weight:700;color:#6ee7b7;">${viewState.lastResultNote}</div>`
+              : ''
+          }
+
+          <div class="ws-preview-card">
+            <div class="ws-preview-row">
+              <strong style="color:#93c5fd;">Preview Sebelum → Sesudah</strong>
+              <span class="text-high">${quote.currentCond}% → ${previewAfterCondVal}%</span>
+            </div>
+            ${
+              validComp === 'paint'
+                ? `
+              <div class="ws-paint-compare">
+                <span class="ws-swatch-chip" style="background:${vehicle.color};"></span>
+                <span>${oldSwatchName} (${prevFinishLabel})</span>
+                <strong>→</strong>
+                <span class="ws-swatch-chip" style="background:${viewState.selectedPaintHex};"></span>
+                <strong style="color:#fde68a;">${newSwatchName} (${finishLabel})</strong>
+              </div>
+            `
+                : `
+              <div class="ws-preview-row" style="font-size:11px;color:var(--text-secondary);">
+                <span>Kondisi Total: ${overall}% → <strong>${afterOverall}%</strong></span>
+                <span>Nilai: +<strong class="text-high">${formatIDR(valGain)}</strong></span>
+              </div>
+            `
+            }
+          </div>
 
           <div class="panel-sub" style="line-height:1.5;">
             ${
@@ -235,11 +294,16 @@ export function renderWorkshopView(
 
     window.setTimeout(() => {
       viewState.isRepairing = false;
+      const beforePct = quote.currentCond;
       const ok = session.workshop.repairComponent(vehicle.id, validComp, {
         color: viewState.selectedPaintHex,
         finish: viewState.selectedFinish,
       });
       if (ok) {
+        viewState.lastResultNote =
+          validComp === 'paint'
+            ? `Selesai: Cat berubah ${oldSwatchName} → ${newSwatchName} (${finishLabel}) · 100%`
+            : `Selesai: ${quote.label} ${beforePct}% → ${previewAfterCondVal}% (Nilai +${formatIDR(valGain)})`;
         sfx.play(
           validComp === 'paint'
             ? 'paint'
@@ -255,7 +319,9 @@ export function renderWorkshopView(
   });
 
   stage.querySelector('#ws-battery-btn')?.addEventListener('click', () => {
+    const beforeEng = vehicle.cond.engine;
     if (session.workshop.useBatteryBoost(vehicle.id)) {
+      viewState.lastResultNote = `Aki Terpasang: Mesin ${beforeEng}% → ${clamp(beforeEng + 22, 0, 100)}%`;
       sfx.play('repair');
       callbacks.onRepairDone();
     } else {

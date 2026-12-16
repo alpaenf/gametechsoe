@@ -7,6 +7,7 @@ import type { NpcAnimationMood } from '@/world/CharacterMesh';
 
 export interface NegotiationModalHooks {
   onMoodChange?: (mood: NpcAnimationMood) => void;
+  onSpeechChange?: (speakerName: string, message: string, mood: NpcAnimationMood) => void;
   onClosed?: () => void;
 }
 
@@ -39,17 +40,23 @@ export function openNegotiationModal(
 
   const renderModal = () => {
     if (dealState) {
+      hooks.onSpeechChange?.(
+        `${dealState.customerName} · Pembeli`,
+        'Deal! Saya ambil unitnya sekarang!',
+        'happy',
+      );
       modal.open(
         `
         <div class="modal-header">
           <div class="modal-title text-high">Kesepakatan Tercapai!</div>
         </div>
-        <div class="kpi-tile neg-bubble happy" style="padding:14px;">
-          <strong style="display:block;font-size:14.5px;margin-bottom:4px;">${dealState.customerName}: "Deal! Saya ambil!"</strong>
-          <div class="panel-sub">${dealState.vehicleName} resmi terjual seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong>. Menyiapkan dokumen...</div>
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;">
+          <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealState.customerName}: "Deal! Saya ambil!"</strong>
+          <div class="panel-sub">${dealState.vehicleName} terjual seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong>.</div>
         </div>
       `,
         hooks.onClosed,
+        { dockSide: true },
       );
       return;
     }
@@ -80,66 +87,59 @@ export function openNegotiationModal(
       return `<span class="patience-dot ${filled ? 'filled' : ''}"></span>`;
     }).join('');
 
-    const moodClass =
-      bubbleMood === 'annoyed'
-        ? 'annoyed'
-        : bubbleMood === 'happy'
-          ? 'happy'
-          : '';
+    hooks.onSpeechChange?.(
+      `${off.customerName} · ${off.customerType}`,
+      off.note,
+      bubbleMood,
+    );
 
     const card = modal.open(
       `
       <div class="modal-header">
         <div>
-          <div class="modal-title">Negosiasi: ${off.customerName}</div>
-          <div class="panel-sub" style="display:flex;align-items:center;gap:6px;">
-            <span>${off.customerType} · Kesabaran:</span>
+          <div class="modal-title">${off.customerName}</div>
+          <div class="panel-sub" style="display:flex;align-items:center;gap:5px;">
+            <span>${off.customerType} · Sabar:</span>
             <span class="patience-dots" aria-label="Kesabaran ${off.patience} dari 4">${patienceHtml}</span>
           </div>
         </div>
         <button type="button" class="modal-close" id="neg-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
       </div>
 
-      <div class="kpi-tile neg-bubble ${moodClass}" style="padding:12px;">
-        <div style="font-size:13px;line-height:1.5;">"${off.note}"</div>
-      </div>
-
-      <div class="kpi-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:0;">
-        <div class="kpi-tile" style="padding:10px;">
-          <div class="kpi-label">Modal Anda</div>
-          <div style="font-size:13px;font-weight:800;margin-top:3px;">${formatIDR(v.invested)}</div>
+      <div class="kpi-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:0;gap:6px;">
+        <div class="kpi-tile" style="padding:7px;">
+          <div class="kpi-label">Modal</div>
+          <div style="font-size:12px;font-weight:800;margin-top:2px;">${formatIDR(v.invested)}</div>
         </div>
-        <div class="kpi-tile" style="padding:10px;">
+        <div class="kpi-tile" style="padding:7px;">
           <div class="kpi-label">Harga Minta</div>
-          <div style="font-size:13px;font-weight:800;margin-top:3px;color:#fbbf24;">${formatIDR(v.askingPrice)}</div>
+          <div style="font-size:12px;font-weight:800;margin-top:2px;color:#fbbf24;">${formatIDR(v.askingPrice)}</div>
         </div>
-        <div class="kpi-tile" style="padding:10px;">
-          <div class="kpi-label">Tawaran Pembeli</div>
-          <div style="font-size:13px;font-weight:800;margin-top:3px;" class="text-high">${formatIDR(off.offerPrice)}</div>
+        <div class="kpi-tile" style="padding:7px;">
+          <div class="kpi-label">Tawaran</div>
+          <div style="font-size:12px;font-weight:800;margin-top:2px;" class="text-high">${formatIDR(off.offerPrice)}</div>
         </div>
       </div>
 
       <div>
-        <label class="panel-sub" for="neg-input" style="display:block;margin-bottom:6px;">
-          Ajukan Harga Balasan (IDR):
-        </label>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <div style="display:flex;gap:6px;margin-bottom:6px;">
           <input type="number" id="neg-input" class="input-control" min="500000" step="500000" value="${midCounter}" />
           <button type="button" class="btn btn-info" id="neg-counter-btn">Tawar</button>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" class="btn" data-preset="${bumpOne}">+1 Juta (${formatIDR(bumpOne)})</button>
-          <button type="button" class="btn" data-preset="${midCounter}">Tengah (${formatIDR(midCounter)})</button>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
+          <button type="button" class="btn" data-preset="${bumpOne}">+1 Jt</button>
+          <button type="button" class="btn" data-preset="${midCounter}">Tengah</button>
           <button type="button" class="btn" data-preset="${v.askingPrice}">Harga Minta</button>
         </div>
       </div>
 
       <div class="menu-row-2">
-        <button type="button" class="btn btn-danger" id="neg-decline">Tolak Tawaran</button>
+        <button type="button" class="btn btn-danger" id="neg-decline">Tolak</button>
         <button type="button" class="btn btn-positive" id="neg-accept">Terima (${formatIDR(off.offerPrice)})</button>
       </div>
     `,
       hooks.onClosed,
+      { dockSide: true },
     );
 
     card.querySelector('#neg-close')?.addEventListener('click', () => modal.close());

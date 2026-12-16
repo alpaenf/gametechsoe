@@ -11,6 +11,7 @@ export interface WorldSpot {
   x: number;
   z: number;
   ry: number;
+  y?: number;
 }
 
 export interface WorldAnchor {
@@ -78,9 +79,9 @@ export const WORKSHOP_PARKING_SPOTS: readonly WorldSpot[] = [
 ];
 
 export const SHOWROOM_PARKING_SPOTS: readonly WorldSpot[] = [
-  { x: 9.0, z: -11.0, ry: -0.35 },
-  { x: 15.0, z: -11.0, ry: -0.35 },
-  { x: 20.6, z: -11.0, ry: -0.35 },
+  { x: 9.0, z: -11.0, ry: -0.35, y: 0.92 },
+  { x: 15.0, z: -11.0, ry: -0.35, y: 0.92 },
+  { x: 20.6, z: -11.0, ry: -0.35, y: 0.92 },
   { x: 9.0, z: -4.2, ry: 0.35 },
   { x: 15.0, z: -4.2, ry: 0.35 },
   { x: 20.6, z: -4.2, ry: 0.35 },
@@ -316,30 +317,43 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, -22.2);
   addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, 23.8);
 
-  // === ZONE 1: DETAILED WORKSHOP / RESTORATION GARAGE ===
-  addBlock(root, 19, 0.08, 14, concreteMat, -12.5, 0.02, -8.0);
-  // Structural concrete back wall (z = -15.0 preserved for collision tests) & west wall
-  addBlock(root, 19, 4.8, 0.5, wallMat, -12.5, 2.4, -15.0, true);
-  addBlock(root, 19, 1.1, 0.56, wallAccentMat, -12.5, 0.55, -14.95);
-  addBlock(root, 0.5, 4.8, 14, wallMat, -22.0, 2.4, -8.0, true);
-  // Roof slab + parapet cornice + vent fan + exhaust pipe
-  addBlock(root, 19.6, 0.34, 14.4, roofMat, -12.5, 4.95, -8.0);
-  addBlock(root, 19.8, 0.24, 0.3, stripeMat, -12.5, 5.0, -0.9);
-  addBlock(root, 1.5, 0.45, 1.5, chromeMat, -15.5, 5.3, -10.5);
-  addBlock(root, 0.4, 1.4, 0.4, darkTrimMat, -19.5, 5.7, -13.5);
-  // Front structural columns & partially rolled-up industrial garage bay shutters
-  addBlock(root, 0.5, 4.8, 0.5, stripeMat, -3.2, 2.4, -1.2, true);
-  addBlock(root, 0.5, 4.8, 0.5, stripeMat, -12.2, 2.4, -1.2, true);
-  addBlock(root, 0.5, 4.8, 0.5, stripeMat, -21.8, 2.4, -1.2, true);
-  for (let s = 0; s < 3; s++) {
-    addBlock(root, 8.4, 0.24, 0.16, chromeMat, -17.0, 4.55 - s * 0.28, -1.2);
-    addBlock(root, 7.6, 0.24, 0.16, chromeMat, -7.8, 4.55 - s * 0.28, -1.2);
+  // === ZONE 1: DETAILED HD WORKSHOP / RESTORATION GARAGE (Solid Enclosed Walls + Car Entry Gates + Scissor Lifts) ===
+  addBlock(root, 19.4, 0.08, 14.2, concreteMat, -12.5, 0.02, -8.0);
+  // Structural concrete back wall (z = -15.0), west wall (x = -22.0), & solid east partition wall (x = -3.0)
+  addBlock(root, 19.6, 4.9, 0.52, wallMat, -12.5, 2.45, -15.0, true);
+  addBlock(root, 19.2, 1.15, 0.58, wallAccentMat, -12.5, 0.58, -14.95);
+  addBlock(root, 0.52, 4.9, 14.4, wallMat, -22.0, 2.45, -8.0, true);
+  addBlock(root, 0.52, 4.9, 14.4, wallMat, -3.0, 2.45, -8.0, true);
+  addBlock(root, 0.58, 1.15, 13.8, wallAccentMat, -3.05, 0.58, -8.0);
+  // Roof slab + solid front upper lintel wall (zero gaps above gates!) + vent fan + exhaust pipe
+  addBlock(root, 19.8, 0.36, 14.6, roofMat, -12.5, 4.98, -8.0);
+  addBlock(root, 19.6, 1.25, 0.44, wallMat, -12.5, 4.28, -1.2);
+  addBlock(root, 19.8, 0.24, 0.3, stripeMat, -12.5, 5.02, -0.92);
+  addBlock(root, 1.5, 0.45, 1.5, chromeMat, -15.5, 5.32, -10.5);
+  addBlock(root, 0.4, 1.4, 0.4, darkTrimMat, -19.5, 5.72, -13.5);
+  // Front structural columns & 2 Dedicated Car Entry Bay Gates (Bay 1: x=-13.5, Bay 2: x=-7.5)
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -3.1, 2.45, -1.2, true);
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -10.6, 2.45, -1.2, true);
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -16.8, 2.45, -1.2, true);
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -21.9, 2.45, -1.2, true);
+  // Solid wall infill at far west workshop bay & office corner so zero wall holes exist
+  addBlock(root, 4.8, 4.9, 0.42, wallMat, -19.4, 2.45, -1.2, true);
+  for (const bx of [-13.7, -7.5]) {
+    // Dedicated Car Entry Portal Header LED + Overhead Roll-Up Shutter + Threshold Ramp + Corner Bollards
+    addBlock(root, 5.4, 0.14, 0.34, coolLedMat, bx, 3.62, -1.1);
+    addBlock(root, 5.0, 0.08, 1.1, sidewalkMat, bx, 0.04, -0.75);
+    addBlock(root, 4.6, 0.05, 0.14, stripeMat, bx, 0.06, -1.2);
+    for (let s = 0; s < 3; s++) {
+      addBlock(root, 5.2, 0.22, 0.16, chromeMat, bx, 4.45 - s * 0.26, -1.22);
+    }
+    addBlock(root, 0.2, 0.85, 0.2, stripeMat, bx - 2.45, 0.42, -0.65, true);
+    addBlock(root, 0.2, 0.85, 0.2, stripeMat, bx + 2.45, 0.42, -0.65, true);
   }
   // Workshop side office room door (east corner) & clerestory side windows
-  addBlock(root, 1.8, 4.8, 0.36, wallMat, -4.1, 2.4, -1.2);
-  addDetailedDoor(root, -4.1, -1.12, 1, true, true);
-  addFramedWindow(root, 3.2, 1.25, -21.75, 2.75, -10.5, true, true);
-  addFramedWindow(root, 3.2, 1.25, -21.75, 2.75, -5.0, true, true);
+  addBlock(root, 2.0, 3.7, 0.36, wallMat, -4.1, 1.85, -1.2);
+  addDetailedDoor(root, -4.1, -1.04, 1, true, true);
+  addFramedWindow(root, 3.2, 1.25, -21.72, 2.75, -10.5, true, true);
+  addFramedWindow(root, 3.2, 1.25, -21.72, 2.75, -5.0, true, true);
   // Overhead bright LED shop light fixtures + front exterior sconces
   for (const lx of [-16.5, -10.5]) {
     for (const lz of [-4.5, -10.5]) {
@@ -349,7 +363,11 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   }
   addWallSconce(root, -17.0, 4.8, -0.9, 1);
   addWallSconce(root, -8.0, 4.8, -0.9, 1);
-  // Detailed 2-post Lift, Tool Chest, Workbench, Oil Drums, Tire Stack & Glass Office Desk
+  // Hydraulic 2-Post Service Lifts + Floor Scissor Pads underneath Workshop Bays
+  for (const lx of [-13.5, -7.5]) {
+    addBlock(root, 2.2, 0.08, 4.2, darkTrimMat, lx, 0.04, -10.5);
+    addBlock(root, 1.8, 0.06, 3.6, stripeMat, lx, 0.07, -10.5);
+  }
   addBlock(root, 0.34, 3.7, 0.34, blueMat, -10.5, 1.85, -10.5, true);
   addBlock(root, 0.34, 3.7, 0.34, blueMat, -16.5, 1.85, -10.5, true);
   addBlock(root, 0.85, 0.12, 0.85, stripeMat, -10.5, 0.08, -10.5);
@@ -381,14 +399,47 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 0.72, 0.48, 0.08, coolLedMat, -4.2, 1.25, -11.65);
   addBlock(root, 0.14, 0.22, 0.14, darkTrimMat, -4.2, 1.02, -11.65);
 
-  // === ZONE 2: SHOWROOM DEALERSHIP (Empty Lot -> Glass Building -> Luxury VIP) ===
-  addBlock(root, 19.2, 0.08, 14, marbleMat, 14.8, 0.02, -8.0);
-  // Curb wheel-stops & reception bench inside showroom
+  // === ZONE 2: HD SHOWROOM DEALERSHIP (Enclosed Glass Building + Car Entry Gate + 4-Post Display Lifts) ===
+  addBlock(root, 19.4, 0.08, 14.2, marbleMat, 14.8, 0.02, -8.0);
+
+  // Reusable 4-Post Hydraulic Display Lift helper for upper showroom display bays (y = 0.92 deck height)
+  const addFourPostCarLift = (parent: THREE.Object3D, cx: number, cz: number, withColsColliders = false) => {
+    const postOffsets: [number, number][] = [
+      [-1.45, -2.25],
+      [1.45, -2.25],
+      [-1.45, 2.25],
+      [1.45, 2.25],
+    ];
+    for (const [ox, oz] of postOffsets) {
+      addBlock(parent, 0.2, 2.35, 0.2, blueMat, cx + ox, 1.18, cz + oz, withColsColliders);
+      addBlock(parent, 0.38, 0.1, 0.38, stripeMat, cx + ox, 0.05, cz + oz);
+    }
+    // Raised steel display deck top at y = 0.92 + side safety trim & under-deck hydraulic scissor + LED bar
+    addBlock(parent, 2.85, 0.14, 4.7, darkTrimMat, cx, 0.85, cz);
+    addBlock(parent, 2.95, 0.08, 0.14, stripeMat, cx, 0.89, cz + 2.32);
+    addBlock(parent, 2.95, 0.08, 0.14, stripeMat, cx, 0.89, cz - 2.32);
+    addBlock(parent, 0.14, 0.14, 4.7, stripeMat, cx - 1.44, 0.94, cz);
+    addBlock(parent, 0.14, 0.14, 4.7, stripeMat, cx + 1.44, 0.94, cz);
+    // Hydraulic cylinder piston & cross-support under deck
+    addBlock(parent, 0.42, 0.78, 0.42, chromeMat, cx, 0.39, cz);
+    addBlock(parent, 2.4, 0.16, 0.22, darkTrimMat, cx, 0.42, cz - 1.2);
+    addBlock(parent, 2.4, 0.16, 0.22, darkTrimMat, cx, 0.42, cz + 1.2);
+    addBlock(parent, 2.2, 0.07, 0.18, coolLedMat, cx, 0.76, cz + 2.15);
+    // Sloped steel drive-on ramp leading down toward front floor
+    const ramp = addBlock(parent, 2.5, 0.1, 1.9, sidewalkMat, cx, 0.44, cz + 3.2);
+    ramp.rotation.x = 0.46;
+  };
+
+  // Curb wheel-stops on ground spots + 4-Post Lifts underneath raised rear bays (z = -11.0)
   for (const s of SHOWROOM_PARKING_SPOTS) {
-    addBlock(root, 1.8, 0.09, 0.18, stripeMat, s.x, 0.06, s.z - 1.9);
+    if (s.y && s.y > 0) {
+      addFourPostCarLift(root, s.x, s.z, false);
+    } else {
+      addBlock(root, 1.8, 0.09, 0.18, stripeMat, s.x, 0.06, s.z - 1.9);
+    }
   }
 
-  // Tier 1: Detailed Canopy Lot with Steel Columns, Plinths, Side Glass Panels & LED Tubes
+  // Tier 1: Detailed Canopy Lot with Steel Columns, Plinths, & Vehicle Entry Ramp
   const showroomEmptyLotGroup = new THREE.Group();
   addBlock(showroomEmptyLotGroup, 1.8, 1.2, 0.35, stripeMat, 4.6, 0.6, -2.5, true);
   for (const px of [6.2, 14.8, 23.4]) {
@@ -398,46 +449,65 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   }
   addBlock(showroomEmptyLotGroup, 18.4, 0.24, 5.8, roofMat, 14.8, 3.62, -11.8);
   addBlock(showroomEmptyLotGroup, 18.4, 0.14, 0.24, coolLedMat, 14.8, 3.45, -9.1);
-  // Open front entry portal pillars + canopy lights so even Tier 1 feels like a real lot entrance
+  // Open front entry portal pillars + canopy lights
   addBlock(showroomEmptyLotGroup, 0.42, 3.4, 0.42, whiteMat, 12.6, 1.7, -1.2);
   addBlock(showroomEmptyLotGroup, 0.42, 3.4, 0.42, whiteMat, 17.0, 1.7, -1.2);
   addBlock(showroomEmptyLotGroup, 5.2, 0.36, 1.1, darkTrimMat, 14.8, 3.48, -1.2);
   addBlock(showroomEmptyLotGroup, 4.4, 0.1, 0.4, coolLedMat, 14.8, 3.28, -1.2);
   root.add(showroomEmptyLotGroup);
 
-  // Tier 2: Full Glass Architectural Dealership Building (Real Open Glass Doors, Mullions, Lights)
+  // Tier 2: Fully Enclosed HD Glass Dealership Building (Zero Wall Holes + Dedicated Car Entry Gate)
   const showroomBuiltBuildingGroup = new THREE.Group();
   // Roof slab, upper fascia cornice & rooftop HVAC units
   addBlock(showroomBuiltBuildingGroup, 19.8, 0.38, 14.6, roofMat, 14.8, 5.12, -8.0);
   addBlock(showroomBuiltBuildingGroup, 20.0, 0.28, 0.34, stripeMat, 14.8, 4.92, -0.9);
   addBlock(showroomBuiltBuildingGroup, 1.6, 0.55, 1.4, chromeMat, 10.5, 5.55, -12.5);
   addBlock(showroomBuiltBuildingGroup, 1.6, 0.55, 1.4, chromeMat, 19.0, 5.55, -12.5);
-  // Back wall + framed rear accent panels & wall sconces
-  addBlock(showroomBuiltBuildingGroup, 19.2, 4.9, 0.45, wallMat, 14.8, 2.45, -15.0, true);
-  addBlock(showroomBuiltBuildingGroup, 18.6, 1.2, 0.5, wallAccentMat, 14.8, 0.6, -14.95);
-  // East glass curtain wall + columns
-  addBlock(showroomBuiltBuildingGroup, 0.45, 1.1, 14, wallMat, 24.4, 0.55, -8.0, true);
-  addBlock(showroomBuiltBuildingGroup, 0.16, 3.6, 13.2, glassMat, 24.4, 2.9, -8.0);
-  for (const wz of [-14.2, -10.0, -5.8, -1.4]) {
-    addBlock(showroomBuiltBuildingGroup, 0.42, 4.9, 0.42, whiteMat, 24.4, 2.45, wz, true);
+  // Solid Back Wall (z = -15.0) & Solid West Wall (x = 5.2, closing previous gap!)
+  addBlock(showroomBuiltBuildingGroup, 19.6, 4.95, 0.5, wallMat, 14.8, 2.48, -15.0, true);
+  addBlock(showroomBuiltBuildingGroup, 19.0, 1.2, 0.54, wallAccentMat, 14.8, 0.6, -14.95);
+  addBlock(showroomBuiltBuildingGroup, 0.48, 4.95, 14.2, wallMat, 5.2, 2.48, -8.0, true);
+  addBlock(showroomBuiltBuildingGroup, 0.54, 1.2, 13.6, wallAccentMat, 5.24, 0.6, -8.0);
+  addFramedWindow(showroomBuiltBuildingGroup, 4.2, 1.6, 5.45, 2.7, -8.0, true, true);
+  // Solid East Curtain Wall (x = 24.4): solid corner columns, bottom masonry wall, upper header beam, full glass
+  addBlock(showroomBuiltBuildingGroup, 0.48, 1.15, 14.2, wallMat, 24.4, 0.58, -8.0, true);
+  addBlock(showroomBuiltBuildingGroup, 0.48, 0.8, 14.2, wallMat, 24.4, 4.6, -8.0);
+  addBlock(showroomBuiltBuildingGroup, 0.16, 3.2, 13.6, glassMat, 24.4, 2.65, -8.0);
+  for (const wz of [-14.8, -10.2, -5.6, -1.2]) {
+    addBlock(showroomBuiltBuildingGroup, 0.48, 4.95, 0.48, whiteMat, 24.4, 2.48, wz, true);
   }
-  // Front Curtain Wall with wide 3.0m OPEN Sliding Glass Entrance Portal at x = 14.8 (z = -1.2)
-  // Left & Right front knee walls + glass panes + aluminum vertical mullions
-  addBlock(showroomBuiltBuildingGroup, 7.2, 0.55, 0.35, wallAccentMat, 9.2, 0.28, -1.2);
-  addBlock(showroomBuiltBuildingGroup, 7.2, 0.55, 0.35, wallAccentMat, 20.4, 0.28, -1.2);
-  addBlock(showroomBuiltBuildingGroup, 7.0, 4.1, 0.14, glassMat, 9.2, 2.6, -1.2);
-  addBlock(showroomBuiltBuildingGroup, 7.0, 4.1, 0.14, glassMat, 20.4, 2.6, -1.2);
-  for (const mx of [5.5, 7.9, 10.3, 12.7, 16.9, 19.3, 21.7, 24.1]) {
-    addBlock(showroomBuiltBuildingGroup, 0.22, 4.9, 0.26, whiteMat, mx, 2.45, -1.2, mx === 5.5 || mx === 24.1);
+  // Solid Front Header Beam spanning entire 19.6m facade (no gaps above doors or glass!)
+  addBlock(showroomBuiltBuildingGroup, 19.6, 1.25, 0.36, wallMat, 14.8, 4.38, -1.2);
+  // Left Front Glass Bay (x = 5.2..13.2): sealed knee wall + full glass pane + mullions
+  addBlock(showroomBuiltBuildingGroup, 8.1, 0.65, 0.36, wallAccentMat, 9.25, 0.32, -1.2, true);
+  addBlock(showroomBuiltBuildingGroup, 7.9, 3.3, 0.14, glassMat, 9.25, 2.25, -1.2);
+  for (const mx of [5.3, 7.8, 10.4, 13.0]) {
+    addBlock(showroomBuiltBuildingGroup, 0.26, 4.95, 0.3, whiteMat, mx, 2.48, -1.2, mx === 5.3 || mx === 13.0);
   }
-  // Open Entrance Portal (center 2.8m clear gap for walking & driving in cleanly!) + sliding leaves & canopy
-  addBlock(showroomBuiltBuildingGroup, 0.9, 3.4, 0.1, glassMat, 13.35, 1.7, -1.02); // left open glass leaf
-  addBlock(showroomBuiltBuildingGroup, 0.9, 3.4, 0.1, glassMat, 16.25, 1.7, -1.02); // right open glass leaf
-  addBlock(showroomBuiltBuildingGroup, 0.08, 0.55, 0.14, chromeMat, 13.7, 1.35, -0.94);
-  addBlock(showroomBuiltBuildingGroup, 0.08, 0.55, 0.14, chromeMat, 15.9, 1.35, -0.94);
-  addBlock(showroomBuiltBuildingGroup, 4.8, 0.22, 2.1, darkTrimMat, 14.8, 3.72, -0.35); // entrance overhang canopy
-  addBlock(showroomBuiltBuildingGroup, 4.4, 0.08, 1.6, coolLedMat, 14.8, 3.59, -0.35); // canopy ceiling LED
-  addBlock(showroomBuiltBuildingGroup, 3.6, 0.06, 1.5, stripeMat, 14.8, 0.05, -0.35); // welcome threshold mat
+  // Pedestrian Glass Entrance Portal (center x = 14.8, 3.2m wide walk-in)
+  addBlock(showroomBuiltBuildingGroup, 0.9, 3.4, 0.1, glassMat, 13.45, 1.7, -1.04);
+  addBlock(showroomBuiltBuildingGroup, 0.9, 3.4, 0.1, glassMat, 16.15, 1.7, -1.04);
+  addBlock(showroomBuiltBuildingGroup, 0.08, 0.55, 0.14, chromeMat, 13.8, 1.35, -0.94);
+  addBlock(showroomBuiltBuildingGroup, 0.08, 0.55, 0.14, chromeMat, 15.8, 1.35, -0.94);
+  addBlock(showroomBuiltBuildingGroup, 4.8, 0.22, 2.1, darkTrimMat, 14.8, 3.72, -0.35);
+  addBlock(showroomBuiltBuildingGroup, 4.4, 0.08, 1.6, coolLedMat, 14.8, 3.59, -0.35);
+  addBlock(showroomBuiltBuildingGroup, 3.4, 0.06, 1.5, stripeMat, 14.8, 0.05, -0.35);
+  // Divider between Pedestrian Door & Car Entry Gate (x = 16.6..18.5)
+  addBlock(showroomBuiltBuildingGroup, 1.9, 0.65, 0.36, wallAccentMat, 17.55, 0.32, -1.2, true);
+  addBlock(showroomBuiltBuildingGroup, 1.8, 3.3, 0.14, glassMat, 17.55, 2.25, -1.2);
+  addBlock(showroomBuiltBuildingGroup, 0.28, 4.95, 0.32, stripeMat, 18.55, 2.48, -1.2, true);
+  // Dedicated Showroom Vehicle Entry Gate (x = 18.7..22.5, open bay at x = 20.6 for driving cars right inside!)
+  addBlock(showroomBuiltBuildingGroup, 0.28, 4.95, 0.32, stripeMat, 22.65, 2.48, -1.2, true);
+  addBlock(showroomBuiltBuildingGroup, 1.8, 0.65, 0.36, wallAccentMat, 23.5, 0.32, -1.2, true);
+  addBlock(showroomBuiltBuildingGroup, 1.7, 3.3, 0.14, glassMat, 23.5, 2.25, -1.2);
+  addBlock(showroomBuiltBuildingGroup, 3.9, 0.14, 0.26, coolLedMat, 20.6, 3.68, -1.1);
+  addBlock(showroomBuiltBuildingGroup, 3.6, 0.06, 1.2, sidewalkMat, 20.6, 0.04, -0.75);
+  addBlock(showroomBuiltBuildingGroup, 3.5, 0.07, 0.14, stripeMat, 20.6, 0.06, -1.2);
+  for (let s = 0; s < 3; s++) {
+    addBlock(showroomBuiltBuildingGroup, 3.8, 0.2, 0.14, chromeMat, 20.6, 4.5 - s * 0.24, -1.22);
+  }
+  addBlock(showroomBuiltBuildingGroup, 0.2, 0.85, 0.2, stripeMat, 18.75, 0.42, -0.65, true);
+  addBlock(showroomBuiltBuildingGroup, 0.2, 0.85, 0.2, stripeMat, 22.45, 0.42, -0.65, true);
   // Interior Showroom Ceiling LED Light Strips + Rear Wall Sconces
   for (const lz of [-11.5, -6.5, -3.2]) {
     addBlock(showroomBuiltBuildingGroup, 14.0, 0.1, 0.34, darkTrimMat, 14.8, 4.88, lz);
@@ -468,11 +538,13 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(showroomVipGroup, 3.0, 0.09, 13.6, vipCarpetMat, 14.8, 0.03, -8.0);
   addBlock(showroomVipGroup, 19.6, 0.14, 0.36, goldMat, 14.8, 5.15, -0.88);
   for (const spot of SHOWROOM_PARKING_SPOTS) {
+    const isLift = Boolean(spot.y && spot.y > 0);
+    const r = isLift ? 1.25 : 2.05;
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.05, 2.15, 0.06, 24),
+      new THREE.CylinderGeometry(r, r + 0.08, 0.05, 24),
       goldMat,
     );
-    pad.position.set(spot.x, 0.05, spot.z);
+    pad.position.set(spot.x, (spot.y ?? 0) + 0.04, spot.z);
     showroomVipGroup.add(pad);
   }
   showroomVipGroup.visible = false;

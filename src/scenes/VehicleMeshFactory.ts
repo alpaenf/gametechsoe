@@ -22,6 +22,7 @@ export interface VehiclePartsRig {
   cockpitViewOffset: THREE.Vector3;
   hasDoors: boolean;
   hasHood: boolean;
+  paintMat: THREE.MeshStandardMaterial;
 }
 
 interface CarBodySpec {
@@ -314,6 +315,7 @@ export class VehicleMeshFactory {
       cockpitViewOffset: new THREE.Vector3(-0.36, 1.24, 0.02),
       hasDoors: false,
       hasHood: false,
+      paintMat,
     };
 
     let hotspots: VehicleHotspotMap = {};
