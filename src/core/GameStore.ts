@@ -23,6 +23,7 @@ export function createBaseState(showroomName = DEFAULT_SHOWROOM_NAME): GameState
     neighborhoodListings: [],
     auctionLots: [],
     socialListings: [],
+    junkyardListings: [],
     spareparts: {
       engine_part: 1,
       tires_set: 1,

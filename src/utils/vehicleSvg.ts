@@ -49,11 +49,13 @@ export function renderVehicleSvg(v: Pick<Vehicle, 'category' | 'type' | 'color'>
   const roof =
     v.type === 'pickup'
       ? `<path d="M68 24 L112 24 L126 42 L68 42 Z" fill="${col}"/><polygon points="74,29 108,29 118,41 74,41" fill="#0f172a"/>`
-      : v.type === 'hatchback'
-        ? `<path d="M40 24 L108 24 L128 42 L32 42 Z" fill="${col}"/><polygon points="46,29 104,29 118,41 40,41" fill="#0f172a"/>`
-        : v.type === 'sports_car'
-          ? `<path d="M54 28 L108 28 L128 42 L42 42 Z" fill="${col}"/><polygon points="60,32 104,32 118,41 50,41" fill="#0f172a"/><rect x="20" y="32" width="14" height="4" fill="#1e293b"/>`
-          : `<path d="M48 24 L114 24 L132 42 L34 42 Z" fill="${col}"/><polygon points="54,29 110,29 122,41 44,41" fill="#0f172a"/>`;
+      : v.type === 'double_cabin'
+        ? `<path d="M52 24 L112 24 L128 42 L52 42 Z" fill="${col}"/><polygon points="58,29 108,29 118,41 58,41" fill="#0f172a"/>`
+        : v.type === 'hatchback' || v.type === 'lcgc'
+          ? `<path d="M40 24 L108 24 L128 42 L32 42 Z" fill="${col}"/><polygon points="46,29 104,29 118,41 40,41" fill="#0f172a"/>`
+          : v.type === 'sports_car'
+            ? `<path d="M54 28 L108 28 L128 42 L42 42 Z" fill="${col}"/><polygon points="60,32 104,32 118,41 50,41" fill="#0f172a"/><rect x="20" y="32" width="14" height="4" fill="#1e293b"/>`
+            : `<path d="M48 24 L114 24 L132 42 L34 42 Z" fill="${col}"/><polygon points="54,29 110,29 122,41 44,41" fill="#0f172a"/>`;
 
   return `<svg viewBox="0 0 180 90" aria-hidden="true">
     ${roof}

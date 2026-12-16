@@ -143,12 +143,12 @@ export const BUSINESS_UPGRADES: readonly BusinessUpgradeConfig[] = [
   },
   {
     id: 'dealer_truck',
-    name: 'Dealer Truk Niaga (Lv.3)',
+    name: 'Dealer Truk Niaga',
     price: 45_000_000,
-    desc: 'Mendirikan pool cabang Dealer Truk komersial (+2 slot pajang truk & +10% minat pembeli truk).',
+    desc: 'Mendirikan pool cabang Dealer Truk komersial (+2 slot pajang truk & +10% minat pembeli truk). Terbuka sejak Level 1!',
     effect: 'showroomCap',
     value: 2,
-    requiredLevel: 3,
+    requiredLevel: 1,
   },
   {
     id: 'dealer_bus',

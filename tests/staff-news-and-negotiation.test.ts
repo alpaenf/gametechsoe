@@ -7,14 +7,12 @@ import {
 } from '@/world/CharacterMesh';
 
 describe('Staff Recruitment, Daily News Events & Negotiation Animations', () => {
-  it('gates staff recruitment to Level 3+ and applies mechanic & sales bonuses', () => {
+  it('allows hiring mechanic & sales staff at Level 1 without level lock and applies bonuses', () => {
     const session = new GameSession();
-    expect(session.staff.hireStaff('staff_mechanic')).toBe(false);
-
     session.store.update((draft) => {
-      draft.businessLevel = 3;
+      draft.businessLevel = 1;
       draft.balance = 250_000_000;
-    }, 'test:level3');
+    }, 'test:level1-hire');
 
     const listing = session.store.getState().marketListings[0]!;
     const car = session.marketplace.buyVehicle(listing.id)!;

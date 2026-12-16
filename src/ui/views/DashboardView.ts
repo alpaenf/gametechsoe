@@ -165,7 +165,7 @@ export function renderDashboardView(
               }).join('')}
             </div>
             <div class="group-heading" style="margin-top:18px;">
-              <span>Rekrut Tim Karyawan (Level 3+)</span>
+              <span>Rekrut Tim Karyawan (Tanpa Batas Level)</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:10px;">
               ${STAFF_ROLES.map((s) => {

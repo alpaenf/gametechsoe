@@ -112,7 +112,7 @@ export function renderWorkshopView(
       <div class="panel-head">
         <div>
           <div class="panel-heading">${vehicle.name}</div>
-          <div class="panel-sub">${vehicle.label} · ${vehicle.year} · ${vehicle.location === 'showroom' ? 'Di Showroom' : 'Di Bengkel'}</div>
+          <div class="panel-sub">${vehicle.label} · ${vehicle.year} · ${vehicle.location === 'showroom' ? 'Di Showroom' : 'Di Bengkel'}${vehicle.isJunkyard ? ' · Unit Rongsok' : ''}</div>
         </div>
         <span class="pill-tag text-${getConditionTier(overall)}">${overall}%</span>
       </div>
@@ -152,7 +152,10 @@ export function renderWorkshopView(
         <div class="repair-action-box">
           <div class="group-heading" style="margin-bottom:0;">
             <span>${quote.label}</span>
-            ${discPct > 0 ? `<span class="pill-tag text-high">-${discPct}% Alat</span>` : ''}
+            <div style="display:flex;gap:5px;align-items:center;">
+              ${quote.isJunkyardExtra ? '<span class="pill-tag text-mid">Rongsok +65%</span>' : ''}
+              ${discPct > 0 ? `<span class="pill-tag text-high">-${discPct}% Alat</span>` : ''}
+            </div>
           </div>
 
           ${

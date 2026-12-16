@@ -3,9 +3,11 @@ export type VehicleCategory = 'car' | 'moto' | 'bus' | 'truck';
 export type VehicleType =
   | 'sedan'
   | 'hatchback'
+  | 'lcgc'
   | 'suv'
   | 'mpv'
   | 'pickup'
+  | 'double_cabin'
   | 'sports_car'
   | 'classic_car'
   | 'scooter'
@@ -77,6 +79,7 @@ export interface Vehicle {
   invested: number;
   askingPrice: number;
   listed: boolean;
+  isJunkyard?: boolean;
   marketNegotiation?: MarketNegotiationState;
 }
 
@@ -192,6 +195,14 @@ export interface SocialCodListing {
   chatHistory: SocialCodChatMessage[];
 }
 
+export interface JunkyardListing {
+  id: string;
+  vehicle: Vehicle;
+  price: number;
+  scrapReason: string;
+  slotIndex: number;
+}
+
 export interface GameState {
   schemaVersion: number;
   showroomName: string;
@@ -208,6 +219,7 @@ export interface GameState {
   neighborhoodListings: NeighborhoodListing[];
   auctionLots: AuctionLot[];
   socialListings?: SocialCodListing[];
+  junkyardListings?: JunkyardListing[];
   spareparts: Record<string, number>;
   tools: string[];
   upgrades: string[];

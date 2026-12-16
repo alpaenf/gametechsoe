@@ -114,6 +114,17 @@ export type InteractionTarget =
       radius: number;
     }
   | {
+      kind: 'junkyard_vehicle';
+      id: string;
+      listingId: string;
+      vehicleId: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
       kind: 'anchor';
       id:
         | 'parts_counter'
@@ -215,8 +226,11 @@ export class WorldSceneManager {
   private readonly ownedVehiclesById = new Map<string, Vehicle>();
   private readonly vehicleOpenStates = new Map<
     string,
-    { leftDoor: number; rightDoor: number; hood: number }
+    { leftDoor: number; rightDoor: number; hood: number; trunk: number }
   >();
+  private readonly vehicleCollidersById = new Map<string, AABB2D>();
+  private readonly npcColliderBoxes: AABB2D[] = [];
+  private readonly driveCollidersScratch: AABB2D[] = [];
   private readonly negotiableNpcsById = new Map<string, CharacterRig>();
   private readonly npcNamesById = new Map<string, string>();
   private readonly seenBuyerOfferIds = new Set<string>();
@@ -480,12 +494,13 @@ export class WorldSceneManager {
 
     this.interiorInspectVehicleId = null;
     this.pendingEnter = null;
-    this.vehicleOpenStates.set(vehicleId, { leftDoor: 0, rightDoor: 0, hood: 0 });
+    this.vehicleOpenStates.set(vehicleId, { leftDoor: 0, rightDoor: 0, hood: 0, trunk: 0 });
     const rig = mesh.userData.rig as VehiclePartsRig | undefined;
     if (rig) {
       rig.targetDoorLeft = 0;
       rig.targetDoorRight = 0;
       rig.targetHood = 0;
+      rig.targetTrunk = 0;
     }
 
     this.drivenCategory = v.category;
@@ -538,19 +553,30 @@ export class WorldSceneManager {
   getVehicleArticulation(vehicleId: string): {
     hasDoors: boolean;
     hasHood: boolean;
+    hasTrunk: boolean;
     doorsOpen: boolean;
     hoodOpen: boolean;
+    trunkOpen: boolean;
   } {
     const mesh = this.vehicleMeshesById.get(vehicleId);
     const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
     if (!rig) {
-      return { hasDoors: false, hasHood: false, doorsOpen: false, hoodOpen: false };
+      return {
+        hasDoors: false,
+        hasHood: false,
+        hasTrunk: false,
+        doorsOpen: false,
+        hoodOpen: false,
+        trunkOpen: false,
+      };
     }
     return {
       hasDoors: rig.hasDoors,
       hasHood: rig.hasHood,
+      hasTrunk: rig.hasTrunk,
       doorsOpen: rig.targetDoorLeft > 0.5 || rig.targetDoorRight > 0.5,
       hoodOpen: rig.targetHood > 0.5,
+      trunkOpen: rig.targetTrunk > 0.5,
     };
   }
 
@@ -562,7 +588,12 @@ export class WorldSceneManager {
     const next = rig.targetDoorLeft > 0.5 || rig.targetDoorRight > 0.5 ? 0 : 1;
     rig.targetDoorLeft = rig.leftDoorPivot ? next : 0;
     rig.targetDoorRight = rig.rightDoorPivot ? next : 0;
-    const prev = this.vehicleOpenStates.get(vehicleId) ?? { leftDoor: 0, rightDoor: 0, hood: 0 };
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? {
+      leftDoor: 0,
+      rightDoor: 0,
+      hood: 0,
+      trunk: 0,
+    };
     this.vehicleOpenStates.set(vehicleId, {
       ...prev,
       leftDoor: rig.targetDoorLeft,
@@ -578,19 +609,46 @@ export class WorldSceneManager {
 
     const next = rig.targetHood > 0.5 ? 0 : 1;
     rig.targetHood = next;
-    const prev = this.vehicleOpenStates.get(vehicleId) ?? { leftDoor: 0, rightDoor: 0, hood: 0 };
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? {
+      leftDoor: 0,
+      rightDoor: 0,
+      hood: 0,
+      trunk: 0,
+    };
     this.vehicleOpenStates.set(vehicleId, { ...prev, hood: next });
+    return next === 1;
+  }
+
+  toggleVehicleTrunk(vehicleId: string): boolean {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+    if (!rig || !rig.hasTrunk) return false;
+
+    const next = rig.targetTrunk > 0.5 ? 0 : 1;
+    rig.targetTrunk = next;
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? {
+      leftDoor: 0,
+      rightDoor: 0,
+      hood: 0,
+      trunk: 0,
+    };
+    this.vehicleOpenStates.set(vehicleId, { ...prev, trunk: next });
     return next === 1;
   }
 
   setVehiclePartsOpen(
     vehicleId: string,
-    opts: { doors?: boolean; hood?: boolean },
+    opts: { doors?: boolean; hood?: boolean; trunk?: boolean },
   ): void {
     const mesh = this.vehicleMeshesById.get(vehicleId);
     const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
     if (!rig) return;
-    const prev = this.vehicleOpenStates.get(vehicleId) ?? { leftDoor: 0, rightDoor: 0, hood: 0 };
+    const prev = this.vehicleOpenStates.get(vehicleId) ?? {
+      leftDoor: 0,
+      rightDoor: 0,
+      hood: 0,
+      trunk: 0,
+    };
     if (opts.doors !== undefined && rig.hasDoors) {
       const val = opts.doors ? 1 : 0;
       rig.targetDoorLeft = rig.leftDoorPivot ? val : 0;
@@ -602,6 +660,11 @@ export class WorldSceneManager {
       const val = opts.hood ? 1 : 0;
       rig.targetHood = val;
       prev.hood = val;
+    }
+    if (opts.trunk !== undefined && rig.hasTrunk) {
+      const val = opts.trunk ? 1 : 0;
+      rig.targetTrunk = val;
+      prev.trunk = val;
     }
     this.vehicleOpenStates.set(vehicleId, prev);
   }
@@ -641,6 +704,7 @@ export class WorldSceneManager {
       leftDoor: 0,
       rightDoor: 0,
       hood: rig?.targetHood ?? 0,
+      trunk: rig?.targetTrunk ?? 0,
     });
     this.player.setVisibleMesh(
       this.exploreMode && this.cameraRig.mode === 'third_person',
@@ -894,7 +958,8 @@ export class WorldSceneManager {
       | 'dealer_bus'
       | 'downtown'
       | 'city_park'
-      | 'south_plaza',
+      | 'south_plaza'
+      | 'junkyard',
   ): void {
     if (this.isDriving()) {
       this.exitDrivenVehicle();
@@ -921,6 +986,8 @@ export class WorldSceneManager {
       this.player.position.set(-5.5, 0, -38.5);
     } else if (zone === 'south_plaza') {
       this.player.position.set(12.5, 0, 34.0);
+    } else if (zone === 'junkyard') {
+      this.player.position.set(-49.5, 0, 50.5);
     } else {
       this.player.position.set(-38.0, 0, 2.5);
     }
@@ -1009,7 +1076,20 @@ export class WorldSceneManager {
     this.npcNamesById.clear();
     this.walkingNpcs.clear();
     this.dynamicColliders.length = 0;
+    this.vehicleCollidersById.clear();
+    this.npcColliderBoxes.length = 0;
     this.targets = [];
+
+    const pushNpcCollider = (nx: number, nz: number) => {
+      const box: AABB2D = {
+        minX: nx - 0.36,
+        maxX: nx + 0.36,
+        minZ: nz - 0.36,
+        maxZ: nz + 0.36,
+      };
+      this.npcColliderBoxes.push(box);
+      this.dynamicColliders.push(box);
+    };
 
     const realShadows = this.quality === 'high';
 
@@ -1045,9 +1125,18 @@ export class WorldSceneManager {
         rig.doorOpenRight = savedOpen.rightDoor;
         rig.targetHood = savedOpen.hood;
         rig.hoodOpen = savedOpen.hood;
+        rig.targetTrunk = savedOpen.trunk ?? 0;
+        rig.trunkOpen = savedOpen.trunk ?? 0;
         if (rig.leftDoorPivot) rig.leftDoorPivot.rotation.y = -rig.doorOpenLeft * 1.05;
         if (rig.rightDoorPivot) rig.rightDoorPivot.rotation.y = rig.doorOpenRight * 1.05;
+        if (rig.rearLeftDoorPivot) rig.rearLeftDoorPivot.rotation.y = -rig.doorOpenLeft * 1.05;
+        if (rig.rearRightDoorPivot) rig.rearRightDoorPivot.rotation.y = rig.doorOpenRight * 1.05;
         if (rig.hoodPivot) rig.hoodPivot.rotation.x = -rig.hoodOpen * 0.92;
+        if (rig.trunkPivot) {
+          rig.trunkPivot.rotation.x = rig.trunkIsTailgate
+            ? rig.trunkOpen * 1.45
+            : -rig.trunkOpen * 1.15;
+        }
       }
       this.vehiclesGroup.add(mesh);
       this.vehicleMeshesById.set(v.id, mesh);
@@ -1062,12 +1151,14 @@ export class WorldSceneManager {
               ? 2.6
               : 2.1;
       const rotated = Math.abs(Math.sin(ry)) > 0.6;
-      this.dynamicColliders.push({
+      const colBox: AABB2D = {
         minX: x - (rotated ? halfD : halfW),
         maxX: x + (rotated ? halfD : halfW),
         minZ: z - (rotated ? halfW : halfD),
         maxZ: z + (rotated ? halfW : halfD),
-      });
+      };
+      this.dynamicColliders.push(colBox);
+      this.vehicleCollidersById.set(v.id, colBox);
 
       this.targets.push({
         kind,
@@ -1189,12 +1280,13 @@ export class WorldSceneManager {
       );
       offers.forEach((off, oIdx) => {
         const isRaisedLift = !override && Boolean(spot.y && spot.y > 0);
+        // Form an orderly spaced queue line for buyers approaching the same unit
         const npcX = isRaisedLift
-          ? spot.x + (oIdx === 0 ? -0.9 : 0.9)
-          : spot.x + (oIdx === 0 ? -1.85 : 1.85);
+          ? spot.x - 0.8 + oIdx * 1.45
+          : spot.x + (oIdx === 0 ? -1.85 : -1.85 - oIdx * 1.25);
         const npcZ = isRaisedLift
-          ? spot.z + 2.85
-          : spot.z + (spot.z > 25 ? -1.4 : 1.3);
+          ? spot.z + 2.85 + oIdx * 0.9
+          : spot.z + (spot.z > 25 ? -1.4 : 1.3) + (spot.z > 25 ? -oIdx * 0.85 : oIdx * 0.85);
         const npc: CharacterRig = createCharacterRig(
           resolveNpcAppearance(
             off.customerName,
@@ -1205,14 +1297,14 @@ export class WorldSceneManager {
         this.seenBuyerOfferIds.add(off.id);
 
         if (isNewBuyer) {
-          // Walk in visibly along street sidewalk -> entrance doorway -> inside to vehicle
-          const streetSideX = entryX + (oIdx === 0 ? -5.8 : 5.8);
+          // Queue up cleanly outside entrance along street sidewalk -> entrance doorway -> showroom bay
+          const streetSideX = entryX - 5.2 - oIdx * 1.45;
           const streetSideZ = entryZ > 20 ? 29.0 : 2.6;
           npc.root.position.set(streetSideX, 0, streetSideZ);
           this.walkingNpcs.set(off.id, {
             rig: npc,
             waypoints: [
-              { x: entryX + (oIdx === 0 ? -0.6 : 0.6), z: entryZ },
+              { x: entryX - oIdx * 0.55, z: entryZ + (entryZ > 20 ? -oIdx * 0.65 : oIdx * 0.65) },
               { x: npcX, z: npcZ },
             ],
             faceX: spot.x,
@@ -1225,6 +1317,7 @@ export class WorldSceneManager {
             spot.x - npcX,
             spot.z - npcZ,
           );
+          pushNpcCollider(npcX, npcZ);
         }
 
         this.npcsGroup.add(npc.root);
@@ -1463,12 +1556,14 @@ export class WorldSceneManager {
       this.vehiclesGroup.add(mesh);
       this.vehicleMeshesById.set(listing.vehicle.id, mesh);
 
-      this.dynamicColliders.push({
+      const box: AABB2D = {
         minX: spot.x - 1.4,
         maxX: spot.x + 1.4,
         minZ: spot.z - 2.2,
         maxZ: spot.z + 2.2,
-      });
+      };
+      this.dynamicColliders.push(box);
+      this.vehicleCollidersById.set(listing.vehicle.id, box);
 
       const sellerRig = createCharacterRig(
         resolveNpcAppearance(listing.sellerName, 0x059669),
@@ -1480,6 +1575,7 @@ export class WorldSceneManager {
       this.npcsGroup.add(sellerRig.root);
       this.negotiableNpcsById.set(listing.id, sellerRig);
       this.npcNamesById.set(listing.id, listing.sellerName);
+      pushNpcCollider(sx, sz);
 
       this.targets.push({
         kind: 'cod_vehicle',
@@ -1493,6 +1589,55 @@ export class WorldSceneManager {
         radius: 4.6,
       });
     });
+
+    // 6C. Scrapyard / Lapak Mobil Rongsok Lots & Attendant
+    const junkLots = (state.junkyardListings ?? []).slice(
+      0,
+      this.world.junkyardSpots.length,
+    );
+    junkLots.forEach((lot, idx) => {
+      const spot = this.world.junkyardSpots[idx];
+      if (!spot) return;
+
+      const mesh = this.meshFactory.create(lot.vehicle, realShadows);
+      mesh.position.set(spot.x, 0.04, spot.z);
+      mesh.rotation.y = spot.ry;
+      this.vehiclesGroup.add(mesh);
+      this.vehicleMeshesById.set(lot.vehicle.id, mesh);
+
+      const box: AABB2D = {
+        minX: spot.x - 1.4,
+        maxX: spot.x + 1.4,
+        minZ: spot.z - 2.2,
+        maxZ: spot.z + 2.2,
+      };
+      this.dynamicColliders.push(box);
+      this.vehicleCollidersById.set(lot.vehicle.id, box);
+
+      this.targets.push({
+        kind: 'junkyard_vehicle',
+        id: lot.id,
+        listingId: lot.id,
+        vehicleId: lot.vehicle.id,
+        label: `RONGSOK: ${lot.vehicle.name} (${formatIDR(lot.price)})`,
+        actionText: `Cek Rongsok ${lot.vehicle.name}`,
+        x: spot.x,
+        z: spot.z,
+        radius: 4.2,
+      });
+    });
+
+    const junkClerk = createCharacterRig(
+      resolveNpcAppearance('Bang Ujang', 0x78350f),
+    );
+    junkClerk.root.position.set(
+      this.world.junkyardClerkSpot.x,
+      0.02,
+      this.world.junkyardClerkSpot.z,
+    );
+    junkClerk.root.rotation.y = this.world.junkyardClerkSpot.ry;
+    this.npcsGroup.add(junkClerk.root);
+    pushNpcCollider(this.world.junkyardClerkSpot.x, this.world.junkyardClerkSpot.z);
 
     // 7. World anchors
     for (const anchor of this.world.anchors) {
@@ -1515,7 +1660,7 @@ export class WorldSceneManager {
         label = state.businessLevel >= 2 ? 'Lahan Dealer Motor (Siap Bangun)' : 'Lahan Dealer Motor (Butuh Lv.2)';
         actionText = 'Dirikan Dealer Motor';
       } else if (anchor.id === 'build_dealer_truck') {
-        label = state.businessLevel >= 3 ? 'Lahan Dealer Truk (Siap Bangun)' : 'Lahan Dealer Truk (Butuh Lv.3)';
+        label = 'Lahan Dealer Truk (Siap Bangun)';
         actionText = 'Dirikan Dealer Truk';
       } else if (anchor.id === 'build_dealer_bus') {
         label = state.businessLevel >= 4 ? 'Lahan Dealer Bus (Siap Bangun)' : 'Lahan Dealer Bus (Butuh Lv.4)';
@@ -1931,16 +2076,45 @@ export class WorldSceneManager {
         actorX - car.mesh.position.x,
         actorZ - car.mesh.position.z,
       );
-      if (playerDist < 4.2) continue;
+      if (playerDist < 4.8) continue;
 
       if (dist <= 0.4) {
         car.segIdx = nextIdx;
         continue;
       }
 
+      // Queue cleanly behind other traffic cars or walking buyers ahead so cars never ghost through each other
+      const dirX = dx / dist;
+      const dirZ = dz / dist;
+      let blockedAhead = false;
+      for (const otherCar of this.ambientCars) {
+        if (otherCar === car) continue;
+        const odx = otherCar.mesh.position.x - car.mesh.position.x;
+        const odz = otherCar.mesh.position.z - car.mesh.position.z;
+        const forwardProj = odx * dirX + odz * dirZ;
+        const sideDist = Math.abs(odx * -dirZ + odz * dirX);
+        if (forwardProj > 0 && forwardProj < 5.6 && sideDist < 2.2) {
+          blockedAhead = true;
+          break;
+        }
+      }
+      if (!blockedAhead) {
+        for (const wNpc of this.walkingNpcs.values()) {
+          const ndx = wNpc.rig.root.position.x - car.mesh.position.x;
+          const ndz = wNpc.rig.root.position.z - car.mesh.position.z;
+          const forwardProj = ndx * dirX + ndz * dirZ;
+          const sideDist = Math.abs(ndx * -dirZ + ndz * dirX);
+          if (forwardProj > 0 && forwardProj < 3.6 && sideDist < 1.8) {
+            blockedAhead = true;
+            break;
+          }
+        }
+      }
+      if (blockedAhead) continue;
+
       const step = Math.min(dist, car.speed * dt);
-      car.mesh.position.x += (dx / dist) * step;
-      car.mesh.position.z += (dz / dist) * step;
+      car.mesh.position.x += dirX * step;
+      car.mesh.position.z += dirZ * step;
       car.mesh.rotation.y = Math.atan2(dx, dz);
 
       for (const child of car.mesh.children) {
@@ -1952,6 +2126,14 @@ export class WorldSceneManager {
 
     for (const w of this.ambientWalkers) {
       const totalLen = Math.max(1, Math.hypot(w.x2 - w.x1, w.z2 - w.z1));
+      const pDist = Math.hypot(
+        actorX - w.rig.root.position.x,
+        actorZ - w.rig.root.position.z,
+      );
+      if (pDist < 1.25) {
+        animateCharacterWalk(w.rig, 0, elapsed);
+        continue;
+      }
       w.t += (w.dir * w.speed * dt) / totalLen;
       if (w.t >= 1) {
         w.t = 1;
@@ -1967,6 +2149,24 @@ export class WorldSceneManager {
       const yawDz = (w.z2 - w.z1) * w.dir;
       w.rig.root.rotation.y = Math.atan2(yawDx, yawDz);
       animateCharacterWalk(w.rig, 0.78, elapsed);
+    }
+
+    // Separate walkers slightly from one another if crossing paths
+    for (let i = 0; i < this.ambientWalkers.length; i++) {
+      for (let j = i + 1; j < this.ambientWalkers.length; j++) {
+        const a = this.ambientWalkers[i]!;
+        const b = this.ambientWalkers[j]!;
+        const sdx = b.rig.root.position.x - a.rig.root.position.x;
+        const sdz = b.rig.root.position.z - a.rig.root.position.z;
+        const sdist = Math.hypot(sdx, sdz);
+        if (sdist > 0.001 && sdist < 0.9) {
+          const push = (0.9 - sdist) * 0.5;
+          a.rig.root.position.x -= (sdx / sdist) * push;
+          a.rig.root.position.z -= (sdz / sdist) * push;
+          b.rig.root.position.x += (sdx / sdist) * push;
+          b.rig.root.position.z += (sdz / sdist) * push;
+        }
+      }
     }
 
     for (const a of this.ambientAnimals) {
@@ -2003,9 +2203,21 @@ export class WorldSceneManager {
         rig.doorOpenRight += (rig.targetDoorRight - rig.doorOpenRight) * factor;
         rig.rightDoorPivot.rotation.y = rig.doorOpenRight * 1.05;
       }
+      if (rig.rearLeftDoorPivot) {
+        rig.rearLeftDoorPivot.rotation.y = -rig.doorOpenLeft * 1.05;
+      }
+      if (rig.rearRightDoorPivot) {
+        rig.rearRightDoorPivot.rotation.y = rig.doorOpenRight * 1.05;
+      }
       if (rig.hoodPivot) {
         rig.hoodOpen += (rig.targetHood - rig.hoodOpen) * factor;
         rig.hoodPivot.rotation.x = -rig.hoodOpen * 0.92;
+      }
+      if (rig.trunkPivot) {
+        rig.trunkOpen += (rig.targetTrunk - rig.trunkOpen) * factor;
+        rig.trunkPivot.rotation.x = rig.trunkIsTailgate
+          ? rig.trunkOpen * 1.45
+          : -rig.trunkOpen * 1.15;
       }
     };
 
@@ -2087,7 +2299,7 @@ export class WorldSceneManager {
         }
       }
 
-      // Step walk-in buyers along street sidewalk -> entrance -> vehicle
+      // Step walk-in buyers in orderly queue along street sidewalk -> entrance -> vehicle
       for (const [id, walk] of this.walkingNpcs.entries()) {
         const wp = walk.waypoints[0];
         if (!wp) {
@@ -2110,9 +2322,41 @@ export class WorldSceneManager {
             this.walkingNpcs.delete(id);
           }
         } else {
+          // Check queue clearance behind other walking or seated NPCs & player
+          const dirX = dx / dist;
+          const dirZ = dz / dist;
+          let holdInQueue = false;
+          for (const [otherId, otherWalk] of this.walkingNpcs.entries()) {
+            if (otherId === id) continue;
+            const qdx = otherWalk.rig.root.position.x - walk.rig.root.position.x;
+            const qdz = otherWalk.rig.root.position.z - walk.rig.root.position.z;
+            const proj = qdx * dirX + qdz * dirZ;
+            const lat = Math.abs(qdx * -dirZ + qdz * dirX);
+            if (proj > 0 && proj < 1.25 && lat < 0.75) {
+              holdInQueue = true;
+              break;
+            }
+          }
+          if (!holdInQueue) {
+            for (const [npcId, npcRig] of this.negotiableNpcsById.entries()) {
+              if (npcId === id || this.walkingNpcs.has(npcId)) continue;
+              const qdx = npcRig.root.position.x - walk.rig.root.position.x;
+              const qdz = npcRig.root.position.z - walk.rig.root.position.z;
+              const proj = qdx * dirX + qdz * dirZ;
+              const lat = Math.abs(qdx * -dirZ + qdz * dirX);
+              if (proj > 0 && proj < 1.15 && lat < 0.72) {
+                holdInQueue = true;
+                break;
+              }
+            }
+          }
+          if (holdInQueue) {
+            animateCharacterWalk(walk.rig, 0, elapsed);
+            continue;
+          }
           const stepDist = Math.min(dist, 2.7 * dt);
-          walk.rig.root.position.x += (dx / dist) * stepDist;
-          walk.rig.root.position.z += (dz / dist) * stepDist;
+          walk.rig.root.position.x += dirX * stepDist;
+          walk.rig.root.position.z += dirZ * stepDist;
           walk.rig.root.rotation.y = Math.atan2(dx, dz);
           animateCharacterWalk(walk.rig, 0.9, elapsed);
         }
@@ -2194,9 +2438,30 @@ export class WorldSceneManager {
             if (entered) job.onComplete(entered);
           }
         } else if (drivenId) {
+          this.driveCollidersScratch.length = 0;
+          this.driveCollidersScratch.push(...this.world.staticColliders, ...this.npcColliderBoxes);
+          for (const [cid, cbox] of this.vehicleCollidersById.entries()) {
+            if (cid !== drivenId) this.driveCollidersScratch.push(cbox);
+          }
+          for (const acar of this.ambientCars) {
+            this.driveCollidersScratch.push({
+              minX: acar.mesh.position.x - 1.25,
+              maxX: acar.mesh.position.x + 1.25,
+              minZ: acar.mesh.position.z - 2.0,
+              maxZ: acar.mesh.position.z + 2.0,
+            });
+          }
+          for (const aw of this.ambientWalkers) {
+            this.driveCollidersScratch.push({
+              minX: aw.rig.root.position.x - 0.4,
+              maxX: aw.rig.root.position.x + 0.4,
+              minZ: aw.rig.root.position.z - 0.4,
+              maxZ: aw.rig.root.position.z + 0.4,
+            });
+          }
           this.drive.step(
             dt,
-            this.world.staticColliders,
+            this.driveCollidersScratch,
             this.world.worldBounds,
           );
           const mesh = this.isTestDrivingFlag

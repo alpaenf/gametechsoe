@@ -17,7 +17,7 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     id: 'staff_mechanic',
     name: 'Mekanik Senior (Mas Eko)',
     role: 'Mekanik Bengkel',
-    unlockLevel: 3,
+    unlockLevel: 1,
     hireCost: 22_000_000,
     desc: 'Bekerja langsung di Bengkel Anda dan memangkas biaya jasa reparasi tambahan 12%.',
   },
@@ -25,14 +25,14 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     id: 'staff_sales',
     name: 'Sales Showroom (Mbak Tari)',
     role: 'Sales Eksekutif',
-    unlockLevel: 3,
+    unlockLevel: 1,
     hireCost: 24_000_000,
     desc: 'Menyambut pembeli di Showroom (+15% peluang tawaran & +5% plafon harga pembeli).',
   },
 ];
 
 /**
- * Manages hiring and passive bonuses of NPC staff unlocked at Business Level 3+.
+ * Manages hiring and passive bonuses of NPC staff (available without business level lock).
  */
 export class StaffService {
   private readonly store: GameStore;
@@ -65,14 +65,6 @@ export class StaffService {
 
     const state = this.store.getState();
     if (state.staff.includes(staffId)) return false;
-
-    if (state.businessLevel < profile.unlockLevel) {
-      this.bus.emit('toast:show', {
-        message: `${profile.name} baru bisa direkrut pada Level Bisnis ${profile.unlockLevel}!`,
-        level: 'error',
-      });
-      return false;
-    }
 
     if (
       !this.economy.spend(

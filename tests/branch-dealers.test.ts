@@ -14,25 +14,18 @@ describe('Level-Gated Specialized Branch Dealerships (Moto, Truck, Bus)', () => 
 
     expect(session.inventory.getShowroomCap()).toBe(2);
 
-    // At Level 1, all specialized branch dealers are locked
+    // At Level 1, Dealer Truk is unlocked without level gate; Moto (Lv.2) & Bus (Lv.4) remain locked
     expect(session.progression.buyBusinessUpgrade('dealer_moto')).toBe(false);
-    expect(session.progression.buyBusinessUpgrade('dealer_truck')).toBe(false);
     expect(session.progression.buyBusinessUpgrade('dealer_bus')).toBe(false);
+    expect(session.progression.buyBusinessUpgrade('dealer_truck')).toBe(true);
+    expect(session.inventory.getShowroomCap()).toBe(4);
 
-    // Reach Level 2 -> Dealer Motor unlocks, Truck & Bus remain locked
+    // Reach Level 2 -> Dealer Motor unlocks, Bus remains locked
     session.store.update((draft) => {
       draft.businessLevel = 2;
     }, 'test:lv2');
     expect(session.progression.buyBusinessUpgrade('dealer_moto')).toBe(true);
-    expect(session.inventory.getShowroomCap()).toBe(5);
-    expect(session.progression.buyBusinessUpgrade('dealer_truck')).toBe(false);
-
-    // Reach Level 3 -> Dealer Truk unlocks, Bus remains locked
-    session.store.update((draft) => {
-      draft.businessLevel = 3;
-    }, 'test:lv3');
-    expect(session.progression.buyBusinessUpgrade('dealer_truck')).toBe(true);
-    expect(session.inventory.getShowroomCap()).toBe(8);
+    expect(session.inventory.getShowroomCap()).toBe(7);
     expect(session.progression.buyBusinessUpgrade('dealer_bus')).toBe(false);
 
     // Reach Level 4 -> Dealer Bus unlocks

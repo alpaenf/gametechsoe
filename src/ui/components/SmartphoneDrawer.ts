@@ -17,7 +17,8 @@ export type QuickZoneId =
   | 'dealer_bus'
   | 'downtown'
   | 'city_park'
-  | 'south_plaza';
+  | 'south_plaza'
+  | 'junkyard';
 
 export interface SmartphoneCallbacks {
   onOpenApp: (view: AppView) => void;
@@ -53,6 +54,7 @@ const GPS_ZONES: readonly { id: QuickZoneId; label: string }[] = [
   { id: 'downtown', label: 'Kota Utara' },
   { id: 'city_park', label: 'Taman Kota' },
   { id: 'south_plaza', label: 'Alun-Alun' },
+  { id: 'junkyard', label: 'Lapak Rongsok' },
   { id: 'dealer_moto', label: 'Dealer Motor' },
   { id: 'dealer_truck', label: 'Dealer Truk' },
   { id: 'dealer_bus', label: 'Dealer Bus' },

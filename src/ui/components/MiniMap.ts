@@ -103,6 +103,7 @@ export class MiniMap {
     drawZone(-22, 32, -1, 48, 'rgba(59, 130, 246, 0.30)', 'MOTOR');
     drawZone(35, 32, 59, 49, 'rgba(16, 185, 129, 0.28)', 'BUS');
     drawZone(-32, 53, 48, 63, 'rgba(245, 158, 11, 0.22)', 'SIRKUIT');
+    drawZone(-64, 52, -35, 73, 'rgba(180, 83, 9, 0.38)', 'RONGSOK');
     drawZone(-22, -77, 22, -62, 'rgba(99, 102, 241, 0.34)', 'KOTA');
     drawZone(36, -75, 62, -61, 'rgba(16, 185, 129, 0.30)', 'MALL');
     drawZone(-87, -25, -74, 24, 'rgba(245, 158, 11, 0.26)', 'HOTEL');

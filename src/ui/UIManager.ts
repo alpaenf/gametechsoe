@@ -37,6 +37,7 @@ import { openDailySummaryModal } from '@/ui/views/DailySummaryModal';
 import { renderDashboardView } from '@/ui/views/DashboardView';
 import { renderFinanceView } from '@/ui/views/FinanceView';
 import { openInspectionModal } from '@/ui/views/InspectionModal';
+import { openJunkyardModal } from '@/ui/views/JunkyardModal';
 import { renderMainMenu } from '@/ui/views/MainMenuView';
 import { renderMarketplaceView } from '@/ui/views/MarketplaceView';
 import { openNegotiationModal } from '@/ui/views/NegotiationModal';
@@ -95,6 +96,7 @@ export class UIManager {
   private carInspectStripEl: HTMLElement | null = null;
   private carHoodBtn: HTMLButtonElement | null = null;
   private carDoorBtn: HTMLButtonElement | null = null;
+  private carTrunkBtn: HTMLButtonElement | null = null;
   private carInteriorBtn: HTMLButtonElement | null = null;
   private driveSpeedEl: HTMLElement | null = null;
   private driveRecallBtn: HTMLButtonElement | null = null;
@@ -442,6 +444,7 @@ export class UIManager {
             this.session.neighborhood.ensureListingsPopulated();
             this.session.auction.ensureLotsPopulated();
             this.session.socialCod.ensureListingsPopulated();
+            this.session.junkyard.ensureLotsPopulated();
           }
           await this.enterGame();
         } catch (err) {
@@ -748,6 +751,18 @@ export class UIManager {
       this.refreshInteractButton();
     });
 
+    this.carTrunkBtn = document.createElement('button');
+    this.carTrunkBtn.type = 'button';
+    this.carTrunkBtn.className = 'btn';
+    this.carTrunkBtn.textContent = 'Bagasi';
+    this.carTrunkBtn.addEventListener('click', () => {
+      const vid = this.getActiveVehicleId();
+      if (!vid) return;
+      this.sfx.play('click');
+      this.worldScene.toggleVehicleTrunk(vid);
+      this.refreshInteractButton();
+    });
+
     this.carInteriorBtn = document.createElement('button');
     this.carInteriorBtn.type = 'button';
     this.carInteriorBtn.className = 'btn';
@@ -766,6 +781,7 @@ export class UIManager {
     this.carInspectStripEl.append(
       this.carHoodBtn,
       this.carDoorBtn,
+      this.carTrunkBtn,
       this.carInteriorBtn,
     );
 
@@ -1101,7 +1117,8 @@ export class UIManager {
       t.kind === 'neighborhood_owner' ||
       t.kind === 'auction_lot' ||
       t.kind === 'buyer_offer' ||
-      t.kind === 'cod_vehicle'
+      t.kind === 'cod_vehicle' ||
+      t.kind === 'junkyard_vehicle'
     ) {
       return t.vehicleId;
     }
@@ -1118,7 +1135,14 @@ export class UIManager {
       } else {
         const caps = activeVehId
           ? this.worldScene.getVehicleArticulation(activeVehId)
-          : { hasDoors: false, hasHood: false, doorsOpen: false, hoodOpen: false };
+          : {
+              hasDoors: false,
+              hasHood: false,
+              hasTrunk: false,
+              doorsOpen: false,
+              hoodOpen: false,
+              trunkOpen: false,
+            };
         this.carInspectStripEl.style.display = 'flex';
         if (this.carHoodBtn) {
           this.carHoodBtn.style.display = caps.hasHood ? 'inline-flex' : 'none';
@@ -1129,6 +1153,11 @@ export class UIManager {
           this.carDoorBtn.style.display = caps.hasDoors ? 'inline-flex' : 'none';
           this.carDoorBtn.classList.toggle('active', caps.doorsOpen);
           this.carDoorBtn.textContent = caps.doorsOpen ? 'Tutup Pintu' : 'Buka Pintu';
+        }
+        if (this.carTrunkBtn) {
+          this.carTrunkBtn.style.display = caps.hasTrunk ? 'inline-flex' : 'none';
+          this.carTrunkBtn.classList.toggle('active', caps.trunkOpen);
+          this.carTrunkBtn.textContent = caps.trunkOpen ? 'Tutup Bagasi' : 'Buka Bagasi';
         }
         if (this.carInteriorBtn) {
           this.carInteriorBtn.classList.toggle('active', inspecting);
@@ -1293,6 +1322,14 @@ export class UIManager {
         );
       };
       openCodModal();
+      return;
+    }
+
+    if (t.kind === 'junkyard_vehicle') {
+      openJunkyardModal(t.listingId, this.session, this.sfx, this.modal, () => {
+        this.worldScene.teleportPlayerTo('workshop');
+        this.navigate('explore');
+      });
       return;
     }
 

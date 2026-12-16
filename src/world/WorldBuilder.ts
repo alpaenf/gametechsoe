@@ -54,11 +54,13 @@ export interface BuiltWorldHub {
   neighborhoodCarSpots: readonly WorldSpot[];
   auctionCarSpots: readonly WorldSpot[];
   codSpots: readonly WorldSpot[];
+  junkyardSpots: readonly WorldSpot[];
   anchors: readonly WorldAnchor[];
   partsClerkSpot: WorldSpot;
   spbuClerkSpot: WorldSpot;
   marketDealerSpot: WorldSpot;
   auctioneerSpot: WorldSpot;
+  junkyardClerkSpot: WorldSpot;
   mechanicStaffSpot: WorldSpot;
   salesStaffSpot: WorldSpot;
 }
@@ -133,6 +135,13 @@ export const COD_MEETUP_SPOTS: readonly WorldSpot[] = [
   { x: 12.0, z: -61.2, ry: 0 },
   { x: -11.5, z: -42.5, ry: 0.25 },
   { x: 12.5, z: 40.5, ry: Math.PI },
+];
+
+export const JUNKYARD_CAR_SPOTS: readonly WorldSpot[] = [
+  { x: -57.5, z: 56.5, ry: 0.25 },
+  { x: -50.0, z: 56.5, ry: -0.15 },
+  { x: -42.5, z: 56.5, ry: 0.2 },
+  { x: -53.0, z: 63.5, ry: Math.PI / 2 },
 ];
 
 /**
@@ -807,9 +816,25 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 9.8, 0.1, 0.36, coolLedMat, 8.0, 3.38, 62.3);
   addFramedWindow(root, 3.4, 1.3, 5.5, 1.9, 62.98, false, true);
   addDetailedDoor(root, 10.5, 62.98, -1, true, true);
-  // South-West Logistics Containers
-  addBlock(root, 6.5, 2.7, 2.8, blueMat, -49.0, 1.35, 56.5, true);
-  addBlock(root, 6.5, 2.7, 2.8, redMat, -40.5, 1.35, 60.5, true);
+  // === ZONE 10B: JUNKYARD / LAPAK MOBIL RONGSOK (South-West Industrial Scrapyard) ===
+  addBlock(root, 29.0, 0.06, 22.0, concreteMat, -49.5, 0.01, 62.5);
+  addBlock(root, 0.4, 2.2, 22.0, woodDoorMat, -64.0, 1.1, 62.5, true); // West scrapyard fence
+  addBlock(root, 0.4, 2.2, 22.0, woodDoorMat, -35.0, 1.1, 62.5, true); // East scrapyard fence
+  addBlock(root, 29.0, 2.2, 0.4, woodDoorMat, -49.5, 1.1, 73.2, true); // Back fence
+  // Gate pillars at entrance (z = 52)
+  addBlock(root, 7.5, 2.2, 0.4, woodDoorMat, -60.2, 1.1, 51.8, true);
+  addBlock(root, 7.5, 2.2, 0.4, woodDoorMat, -38.8, 1.1, 51.8, true);
+  // Rusty scrap shed & logistics containers at back perimeter
+  addBlock(root, 6.5, 2.7, 2.8, woodDoorMat, -59.5, 1.35, 70.5, true);
+  addBlock(root, 6.5, 2.7, 2.8, redMat, -40.0, 1.35, 70.5, true);
+  addBlock(root, 4.6, 3.0, 3.4, wallMat, -40.5, 1.5, 65.5, true); // Clerk hut
+  addBlock(root, 5.2, 0.22, 4.0, stripeMat, -40.5, 3.1, 65.2);
+  addDetailedDoor(root, -40.5, 63.75, -1, false, true);
+  // Crushed scrap stacks & tire drums
+  addBlock(root, 2.4, 1.1, 1.8, darkTrimMat, -61.5, 0.55, 63.0, true);
+  addBlock(root, 2.0, 0.9, 1.5, redMat, -61.5, 1.45, 63.0);
+  addBlock(root, 0.85, 0.95, 0.85, stripeMat, -57.5, 0.48, 67.2, true);
+  addBlock(root, 0.85, 0.95, 0.85, blueMat, -56.4, 0.48, 67.2, true);
 
   // === ZONE 11: DOWNTOWN SKYSCRAPERS, URBAN TOWER DISTRICT & COD PLAZAS ===
   const addHighRiseTower = (
@@ -993,6 +1018,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addSign('GRAND CITY MALL', '#064e3b', '#34d399', 49.0, 8.8, -61.6, 0, 8.6, 1.45);
   addSign('HOTEL OTOMOTIF', '#1e1b4b', '#fbbf24', -74.8, 14.5, -15.0, Math.PI / 2, 7.4, 1.35);
   addSign('APARTEMEN TIMUR', '#0f766e', '#99f6e4', 76.0, 11.2, -14.0, -Math.PI / 2, 7.4, 1.35);
+  addSign('LAPAK MOBIL RONGSOK', '#78350f', '#fbbf24', -49.5, 3.5, 51.8, Math.PI, 6.8, 1.3);
 
   const motoSignObj = addSign('DEALER MOTOR', '#0f172a', '#3b82f6', -11.0, 5.1, 42.1, Math.PI, 6.8, 1.3, motoDealerBuiltGroup);
   const truckSignObj = addSign('DEALER TRUK', '#0f172a', '#f59e0b', -46.5, 5.7, 44.2, Math.PI, 7.6, 1.35, truckDealerBuiltGroup);
@@ -1028,7 +1054,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     { id: 'office_desk', label: 'Meja Kantor & Keuangan', x: -4.2, z: -10.2, radius: 2.8 },
     { id: 'build_showroom', label: 'Papan Konstruksi Showroom', x: 4.6, z: -2.5, radius: 3.0 },
     { id: 'build_dealer_moto', label: 'Lahan Dealer Motor (Lv.2)', x: -20.0, z: 33.0, radius: 3.2 },
-    { id: 'build_dealer_truck', label: 'Lahan Dealer Truk (Lv.3)', x: -36.5, z: 33.0, radius: 3.2 },
+    { id: 'build_dealer_truck', label: 'Lahan Dealer Truk', x: -36.5, z: 33.0, radius: 3.2 },
     { id: 'build_dealer_bus', label: 'Lahan Dealer Bus (Lv.4)', x: 36.5, z: 33.0, radius: 3.2 },
     { id: 'market_booth', label: 'Loket Bursa Pasar Mobil', x: -1.8, z: 11.8, radius: 3.2 },
     { id: 'spbu_wash', label: 'SPBU Cuci & Cek Cepat', x: -45.0, z: -38.5, radius: 4.5 },
@@ -1058,11 +1084,13 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     neighborhoodCarSpots: NEIGHBORHOOD_CAR_SPOTS,
     auctionCarSpots: AUCTION_CAR_SPOTS,
     codSpots: COD_MEETUP_SPOTS,
+    junkyardSpots: JUNKYARD_CAR_SPOTS,
     anchors,
     partsClerkSpot: { x: -16.5, z: 14.3, ry: Math.PI },
     spbuClerkSpot: { x: -43.2, z: -39.5, ry: -Math.PI / 2 },
     marketDealerSpot: { x: -1.8, z: 12.1, ry: Math.PI },
     auctioneerSpot: { x: -52.5, z: -7.5, ry: Math.PI / 2 },
+    junkyardClerkSpot: { x: -42.8, z: 62.6, ry: -Math.PI / 2 },
     mechanicStaffSpot: { x: -17.2, z: -12.6, ry: 0.4 },
     salesStaffSpot: { x: 7.2, z: -2.4, ry: 0 },
   };

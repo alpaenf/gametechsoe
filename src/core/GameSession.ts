@@ -5,6 +5,7 @@ import { AuctionService } from '@/auction/AuctionService';
 import { EconomyService } from '@/economy/EconomyService';
 import { LedgerService } from '@/economy/LedgerService';
 import { InventoryService } from '@/inventory/InventoryService';
+import { JunkyardService } from '@/marketplace/JunkyardService';
 import { MarketplaceService } from '@/marketplace/MarketplaceService';
 import { NeighborhoodService } from '@/neighborhood/NeighborhoodService';
 import { NegotiationService } from '@/showroom/NegotiationService';
@@ -31,6 +32,7 @@ export class GameSession {
   readonly marketplace: MarketplaceService;
   readonly neighborhood: NeighborhoodService;
   readonly auction: AuctionService;
+  readonly junkyard: JunkyardService;
   readonly spareparts: SparepartService;
   readonly staff: StaffService;
   readonly workshop: WorkshopService;
@@ -67,6 +69,12 @@ export class GameSession {
       this.progression,
       this.bus,
     );
+    this.junkyard = new JunkyardService(
+      this.store,
+      this.economy,
+      this.inventory,
+      this.bus,
+    );
     this.spareparts = new SparepartService(this.store, this.economy, this.bus);
     this.staff = new StaffService(this.store, this.economy, this.bus);
     this.workshop = new WorkshopService(
@@ -94,6 +102,7 @@ export class GameSession {
     this.neighborhood.ensureListingsPopulated();
     this.auction.ensureLotsPopulated();
     this.socialCod.ensureListingsPopulated();
+    this.junkyard.ensureLotsPopulated();
     this.bus.emit('state:initialized', { state: this.store.getState() });
   }
 
@@ -104,6 +113,7 @@ export class GameSession {
     this.neighborhood.ensureListingsPopulated();
     this.auction.ensureLotsPopulated();
     this.socialCod.ensureListingsPopulated();
+    this.junkyard.ensureLotsPopulated();
   }
 
   setShowroomName(name: string): void {
@@ -153,11 +163,13 @@ export class GameSession {
     const nextNeighborhood = this.neighborhood.generateListings();
     const nextAuctions = this.auction.generateSeizedLots();
     const nextSocial = this.socialCod.generateListings();
+    const nextJunk = this.junkyard.generateLots();
     this.store.update((draft) => {
       draft.marketListings = nextListings;
       draft.neighborhoodListings = nextNeighborhood;
       draft.auctionLots = nextAuctions;
       draft.socialListings = nextSocial;
+      draft.junkyardListings = nextJunk;
     }, 'session:market_refresh');
 
     let newOffersCount = 0;

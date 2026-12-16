@@ -76,6 +76,7 @@ function normalizeVehicle(raw: unknown): Vehicle | null {
     invested: Math.max(0, Number(raw.invested) || 0),
     askingPrice: Math.max(0, Number(raw.askingPrice) || 0),
     listed: Boolean(raw.listed),
+    isJunkyard: Boolean(raw.isJunkyard),
   };
 }
 
@@ -249,6 +250,16 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
             return { ...s, vehicle: v } as NonNullable<GameState['socialListings']>[number];
           })
           .filter((s): s is NonNullable<GameState['socialListings']>[number] => s !== null)
+      : [],
+    junkyardListings: Array.isArray(raw.junkyardListings)
+      ? raw.junkyardListings
+          .filter((j): j is Record<string, unknown> => isRecord(j) && isRecord(j.vehicle))
+          .map((j) => {
+            const v = normalizeVehicle(j.vehicle);
+            if (!v) return null;
+            return { ...j, vehicle: v } as NonNullable<GameState['junkyardListings']>[number];
+          })
+          .filter((j): j is NonNullable<GameState['junkyardListings']>[number] => j !== null)
       : [],
     spareparts,
     tools: Array.isArray(raw.tools)

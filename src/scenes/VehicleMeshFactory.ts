@@ -8,7 +8,10 @@ export type VehicleHotspotMap = Partial<Record<ComponentKey, THREE.Vector3>>;
 export interface VehiclePartsRig {
   leftDoorPivot: THREE.Group | null;
   rightDoorPivot: THREE.Group | null;
+  rearLeftDoorPivot: THREE.Group | null;
+  rearRightDoorPivot: THREE.Group | null;
   hoodPivot: THREE.Group | null;
+  trunkPivot: THREE.Group | null;
   speedNeedlePivot: THREE.Group | null;
   steerWheelPivot: THREE.Group | null;
   motoHandlePivot: THREE.Group | null;
@@ -16,12 +19,17 @@ export interface VehiclePartsRig {
   doorOpenLeft: number;
   doorOpenRight: number;
   hoodOpen: number;
+  trunkOpen: number;
   targetDoorLeft: number;
   targetDoorRight: number;
   targetHood: number;
+  targetTrunk: number;
   cockpitViewOffset: THREE.Vector3;
   hasDoors: boolean;
+  hasRearDoors: boolean;
   hasHood: boolean;
+  hasTrunk: boolean;
+  trunkIsTailgate: boolean;
   paintMat: THREE.MeshStandardMaterial;
 }
 
@@ -41,8 +49,10 @@ interface CarBodySpec {
   wheelW: number;
   wheelFrontZ: number;
   wheelRearZ: number;
+  fourDoors: boolean;
   hasRearBench: boolean;
   hasPickupBed: boolean;
+  hasRollbar: boolean;
   hasRoofRack: boolean;
   hasRearWing: boolean;
   hasSpareWheel: boolean;
@@ -292,6 +302,11 @@ export class VehicleMeshFactory {
       rim.rotation.z = Math.PI / 2;
       wg.add(rim);
 
+      const hubCap = new THREE.Mesh(this.unitDialDisc, this.chromeMat);
+      hubCap.scale.set(radius * 0.24, width * 1.06, radius * 0.24);
+      hubCap.rotation.z = Math.PI / 2;
+      wg.add(hubCap);
+
       wg.position.set(x, y, z);
       root.add(wg);
       return wg;
@@ -301,7 +316,10 @@ export class VehicleMeshFactory {
     const rig: VehiclePartsRig = {
       leftDoorPivot: null,
       rightDoorPivot: null,
+      rearLeftDoorPivot: null,
+      rearRightDoorPivot: null,
       hoodPivot: null,
+      trunkPivot: null,
       speedNeedlePivot: null,
       steerWheelPivot: null,
       motoHandlePivot: null,
@@ -309,12 +327,17 @@ export class VehicleMeshFactory {
       doorOpenLeft: 0,
       doorOpenRight: 0,
       hoodOpen: 0,
+      trunkOpen: 0,
       targetDoorLeft: 0,
       targetDoorRight: 0,
       targetHood: 0,
+      targetTrunk: 0,
       cockpitViewOffset: new THREE.Vector3(-0.36, 1.24, 0.02),
       hasDoors: false,
+      hasRearDoors: false,
       hasHood: false,
+      hasTrunk: false,
+      trunkIsTailgate: false,
       paintMat,
     };
 
@@ -396,41 +419,61 @@ export class VehicleMeshFactory {
   private getCarBodySpec(type: Vehicle['type']): CarBodySpec {
     if (type === 'suv') {
       return {
-        bodyW: 1.98, bodyH: 0.58, bodyLen: 4.46, chassisY: 0.48, cabinH: 0.72,
-        cabinZ: -0.25, hoodFrontZ: 2.15, hoodRearZ: 0.88, doorFrontZ: 0.82,
-        doorLen: 1.24, rearBodyStartZ: -0.52, wheelR: 0.44, wheelW: 0.28,
-        wheelFrontZ: 1.42, wheelRearZ: -1.36, hasRearBench: true,
-        hasPickupBed: false, hasRoofRack: true, hasRearWing: false,
+        bodyW: 1.98, bodyH: 0.58, bodyLen: 4.5, chassisY: 0.48, cabinH: 0.72,
+        cabinZ: -0.25, hoodFrontZ: 2.18, hoodRearZ: 0.9, doorFrontZ: 0.84,
+        doorLen: 1.62, rearBodyStartZ: -0.82, wheelR: 0.44, wheelW: 0.28,
+        wheelFrontZ: 1.44, wheelRearZ: -1.36, fourDoors: true, hasRearBench: true,
+        hasPickupBed: false, hasRollbar: false, hasRoofRack: true, hasRearWing: false,
         hasSpareWheel: true, chromeBumpers: false,
       };
     }
     if (type === 'mpv') {
       return {
-        bodyW: 1.9, bodyH: 0.56, bodyLen: 4.56, chassisY: 0.42, cabinH: 0.74,
-        cabinZ: -0.35, hoodFrontZ: 2.2, hoodRearZ: 0.98, doorFrontZ: 0.92,
-        doorLen: 1.26, rearBodyStartZ: -0.45, wheelR: 0.38, wheelW: 0.24,
-        wheelFrontZ: 1.44, wheelRearZ: -1.42, hasRearBench: true,
-        hasPickupBed: false, hasRoofRack: false, hasRearWing: false,
+        bodyW: 1.9, bodyH: 0.56, bodyLen: 4.58, chassisY: 0.42, cabinH: 0.74,
+        cabinZ: -0.35, hoodFrontZ: 2.22, hoodRearZ: 1.0, doorFrontZ: 0.94,
+        doorLen: 1.68, rearBodyStartZ: -0.78, wheelR: 0.38, wheelW: 0.24,
+        wheelFrontZ: 1.44, wheelRearZ: -1.42, fourDoors: true, hasRearBench: true,
+        hasPickupBed: false, hasRollbar: false, hasRoofRack: false, hasRearWing: false,
         hasSpareWheel: false, chromeBumpers: false,
+      };
+    }
+    if (type === 'double_cabin') {
+      return {
+        bodyW: 1.98, bodyH: 0.58, bodyLen: 5.04, chassisY: 0.48, cabinH: 0.72,
+        cabinZ: 0.42, hoodFrontZ: 2.44, hoodRearZ: 1.24, doorFrontZ: 1.18,
+        doorLen: 1.56, rearBodyStartZ: -0.44, wheelR: 0.45, wheelW: 0.29,
+        wheelFrontZ: 1.68, wheelRearZ: -1.52, fourDoors: true, hasRearBench: true,
+        hasPickupBed: true, hasRollbar: true, hasRoofRack: false, hasRearWing: false,
+        hasSpareWheel: false, chromeBumpers: true,
       };
     }
     if (type === 'pickup') {
       return {
-        bodyW: 1.96, bodyH: 0.56, bodyLen: 4.72, chassisY: 0.48, cabinH: 0.7,
-        cabinZ: 0.28, hoodFrontZ: 2.28, hoodRearZ: 1.05, doorFrontZ: 0.98,
-        doorLen: 1.18, rearBodyStartZ: -0.28, wheelR: 0.44, wheelW: 0.28,
-        wheelFrontZ: 1.5, wheelRearZ: -1.42, hasRearBench: false,
-        hasPickupBed: true, hasRoofRack: false, hasRearWing: false,
+        bodyW: 1.94, bodyH: 0.56, bodyLen: 4.68, chassisY: 0.46, cabinH: 0.7,
+        cabinZ: 0.48, hoodFrontZ: 2.26, hoodRearZ: 1.12, doorFrontZ: 1.04,
+        doorLen: 1.06, rearBodyStartZ: -0.06, wheelR: 0.42, wheelW: 0.27,
+        wheelFrontZ: 1.5, wheelRearZ: -1.42, fourDoors: false, hasRearBench: false,
+        hasPickupBed: true, hasRollbar: false, hasRoofRack: false, hasRearWing: false,
         hasSpareWheel: false, chromeBumpers: true,
+      };
+    }
+    if (type === 'lcgc') {
+      return {
+        bodyW: 1.72, bodyH: 0.48, bodyLen: 3.72, chassisY: 0.36, cabinH: 0.58,
+        cabinZ: -0.24, hoodFrontZ: 1.78, hoodRearZ: 0.78, doorFrontZ: 0.74,
+        doorLen: 1.38, rearBodyStartZ: -0.68, wheelR: 0.33, wheelW: 0.2,
+        wheelFrontZ: 1.14, wheelRearZ: -1.14, fourDoors: true, hasRearBench: true,
+        hasPickupBed: false, hasRollbar: false, hasRoofRack: false, hasRearWing: false,
+        hasSpareWheel: false, chromeBumpers: false,
       };
     }
     if (type === 'hatchback') {
       return {
-        bodyW: 1.82, bodyH: 0.5, bodyLen: 3.9, chassisY: 0.38, cabinH: 0.58,
-        cabinZ: -0.28, hoodFrontZ: 1.88, hoodRearZ: 0.78, doorFrontZ: 0.74,
-        doorLen: 1.12, rearBodyStartZ: -0.45, wheelR: 0.35, wheelW: 0.22,
-        wheelFrontZ: 1.2, wheelRearZ: -1.18, hasRearBench: true,
-        hasPickupBed: false, hasRoofRack: false, hasRearWing: false,
+        bodyW: 1.82, bodyH: 0.5, bodyLen: 3.96, chassisY: 0.38, cabinH: 0.58,
+        cabinZ: -0.28, hoodFrontZ: 1.9, hoodRearZ: 0.82, doorFrontZ: 0.78,
+        doorLen: 1.44, rearBodyStartZ: -0.7, wheelR: 0.35, wheelW: 0.22,
+        wheelFrontZ: 1.24, wheelRearZ: -1.2, fourDoors: true, hasRearBench: true,
+        hasPickupBed: false, hasRollbar: false, hasRoofRack: false, hasRearWing: false,
         hasSpareWheel: false, chromeBumpers: false,
       };
     }
@@ -439,18 +482,18 @@ export class VehicleMeshFactory {
         bodyW: 1.98, bodyH: 0.42, bodyLen: 4.44, chassisY: 0.34, cabinH: 0.48,
         cabinZ: -0.18, hoodFrontZ: 2.14, hoodRearZ: 0.72, doorFrontZ: 0.68,
         doorLen: 1.26, rearBodyStartZ: -0.66, wheelR: 0.36, wheelW: 0.28,
-        wheelFrontZ: 1.38, wheelRearZ: -1.35, hasRearBench: false,
-        hasPickupBed: false, hasRoofRack: false, hasRearWing: true,
+        wheelFrontZ: 1.38, wheelRearZ: -1.35, fourDoors: false, hasRearBench: false,
+        hasPickupBed: false, hasRollbar: false, hasRoofRack: false, hasRearWing: true,
         hasSpareWheel: false, chromeBumpers: false,
       };
     }
     // Sedan & Classic Car
     return {
-      bodyW: 1.88, bodyH: 0.52, bodyLen: 4.38, chassisY: 0.4, cabinH: 0.56,
-      cabinZ: -0.2, hoodFrontZ: 2.12, hoodRearZ: 0.82, doorFrontZ: 0.78,
-      doorLen: 1.2, rearBodyStartZ: -0.5, wheelR: 0.36, wheelW: 0.24,
-      wheelFrontZ: 1.34, wheelRearZ: -1.32, hasRearBench: true,
-      hasPickupBed: false, hasRoofRack: false, hasRearWing: false,
+      bodyW: 1.88, bodyH: 0.52, bodyLen: 4.46, chassisY: 0.4, cabinH: 0.56,
+      cabinZ: -0.2, hoodFrontZ: 2.14, hoodRearZ: 0.86, doorFrontZ: 0.82,
+      doorLen: 1.56, rearBodyStartZ: -0.78, wheelR: 0.36, wheelW: 0.24,
+      wheelFrontZ: 1.38, wheelRearZ: -1.34, fourDoors: true, hasRearBench: true,
+      hasPickupBed: false, hasRollbar: false, hasRoofRack: false, hasRearWing: false,
       hasSpareWheel: false, chromeBumpers: type === 'classic_car',
     };
   }
@@ -513,16 +556,53 @@ export class VehicleMeshFactory {
     rig.hoodPivot = hoodPivot;
     rig.hasHood = true;
 
-    // 4. Rear Section (Trunk / Hatch / Pickup Bed)
+    // 4. Hollow Rear Cargo Bay / Trunk / Pickup Bed + Articulated Rear Trunk / Tailgate!
     const rearLen = sp.rearBodyStartZ - -sp.bodyLen / 2;
     const rearMidZ = (sp.rearBodyStartZ + -sp.bodyLen / 2) / 2;
+    const rearEndZ = -sp.bodyLen / 2;
     if (sp.hasPickupBed) {
-      addBoxTo(root, sp.bodyW - 0.14, 0.18, rearLen, this.trimMat, 0, bodyBaseY + 0.22, rearMidZ);
+      addBoxTo(root, sp.bodyW - 0.14, 0.14, rearLen, this.trimMat, 0, bodyBaseY + 0.14, rearMidZ);
       addBoxTo(root, 0.14, sp.bodyH, rearLen, paintMat, halfW - 0.07, bodyBaseY + sp.bodyH / 2, rearMidZ);
       addBoxTo(root, 0.14, sp.bodyH, rearLen, paintMat, -(halfW - 0.07), bodyBaseY + sp.bodyH / 2, rearMidZ);
-      addBoxTo(root, sp.bodyW, sp.bodyH, 0.14, paintMat, 0, bodyBaseY + sp.bodyH / 2, -sp.bodyLen / 2 + 0.07);
+      // Hinged Pickup / Double-Cabin Tailgate (rotates downward)
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, bodyBaseY + 0.12, rearEndZ + 0.08);
+      addBoxTo(tailPivot, sp.bodyW - 0.16, sp.bodyH - 0.1, 0.12, paintMat, 0, (sp.bodyH - 0.1) / 2, 0);
+      addBoxTo(tailPivot, 0.24, 0.06, 0.05, this.chromeMat, 0, sp.bodyH - 0.22, -0.07);
+      root.add(tailPivot);
+      rig.trunkPivot = tailPivot;
+      rig.hasTrunk = true;
+      rig.trunkIsTailgate = true;
+      if (sp.hasRollbar) {
+        addBoxTo(root, 0.09, 0.62, 0.09, this.chromeMat, halfW - 0.16, beltY + 0.31, sp.rearBodyStartZ - 0.12);
+        addBoxTo(root, 0.09, 0.62, 0.09, this.chromeMat, -(halfW - 0.16), beltY + 0.31, sp.rearBodyStartZ - 0.12);
+        addBoxTo(root, sp.bodyW - 0.24, 0.09, 0.09, this.chromeMat, 0, beltY + 0.6, sp.rearBodyStartZ - 0.12);
+      }
     } else {
-      addBoxTo(root, sp.bodyW, sp.bodyH, rearLen, paintMat, 0, bodyBaseY + sp.bodyH / 2, rearMidZ);
+      // Hollow rear trunk walls so opening trunk reveals actual cargo storage + spare tool tray!
+      addBoxTo(root, sp.bodyW - 0.22, 0.1, rearLen, this.interiorMat, 0, bodyBaseY + 0.14, rearMidZ);
+      addBoxTo(root, 0.16, sp.bodyH, rearLen, paintMat, halfW - 0.08, bodyBaseY + sp.bodyH / 2, rearMidZ);
+      addBoxTo(root, 0.16, sp.bodyH, rearLen, paintMat, -(halfW - 0.08), bodyBaseY + sp.bodyH / 2, rearMidZ);
+      addBoxTo(root, sp.bodyW, sp.bodyH * 0.45, 0.14, paintMat, 0, bodyBaseY + sp.bodyH * 0.22, rearEndZ + 0.07);
+      addBoxTo(root, 0.62, 0.14, 0.56, this.trimMat, 0, bodyBaseY + 0.22, rearMidZ); // Trunk luggage mat/spare recess
+      const isHatchTail = v.type === 'suv' || v.type === 'mpv' || v.type === 'hatchback' || v.type === 'lcgc';
+      const trunkPivot = new THREE.Group();
+      if (isHatchTail) {
+        trunkPivot.position.set(0, roofY - 0.05, rearEndZ + 0.26);
+        addBoxTo(trunkPivot, sp.bodyW - 0.32, sp.cabinH * 0.85, 0.08, this.glassMat, 0, -sp.cabinH * 0.42, -0.14, 0.2, 0, 0);
+        addBoxTo(trunkPivot, sp.bodyW - 0.16, sp.bodyH * 0.56, 0.1, paintMat, 0, -sp.cabinH - sp.bodyH * 0.24, -0.18);
+        addBoxTo(trunkPivot, 0.36, 0.06, 0.04, this.chromeMat, 0, -sp.cabinH - 0.12, -0.24);
+      } else {
+        trunkPivot.position.set(0, beltY - 0.02, sp.rearBodyStartZ - 0.35);
+        const lidLen = Math.max(0.45, rearLen - 0.4);
+        addBoxTo(trunkPivot, sp.bodyW - 0.24, 0.08, lidLen, paintMat, 0, 0.02, -lidLen / 2);
+        addBoxTo(trunkPivot, sp.bodyW - 0.28, sp.bodyH * 0.52, 0.1, paintMat, 0, -sp.bodyH * 0.24, -lidLen);
+        addBoxTo(trunkPivot, 0.44, 0.06, 0.04, this.chromeMat, 0, -0.12, -lidLen - 0.04);
+      }
+      root.add(trunkPivot);
+      rig.trunkPivot = trunkPivot;
+      rig.hasTrunk = true;
+      rig.trunkIsTailgate = false;
     }
 
     // 5. Full Detailed Cabin Interior (Dashboard, Speedometer Cluster, Steer Wheel, Head Unit, Pedals, Seats)
@@ -584,43 +664,73 @@ export class VehicleMeshFactory {
     addBoxTo(root, sp.bodyW - 0.34, sp.cabinH + 0.04, 0.05, this.glassMat, 0, beltY + sp.cabinH / 2, (sp.hoodRearZ + roofFrontZ) / 2, -0.42, 0, 0);
     addBoxTo(root, sp.bodyW - 0.36, sp.cabinH * 0.88, 0.05, this.glassMat, 0, beltY + sp.cabinH * 0.48, roofRearZ + 0.04, sp.hasPickupBed ? 0 : 0.25, 0, 0);
 
-    // 7. Articulated Hinged Left & Right Side Doors (with window frame, see-through glass, handle & mirror)
-    const buildSideDoor = (isLeft: boolean): THREE.Group => {
+    // 7. Articulated Hinged 2-Door OR 4-Door Side Doors (with window frame, see-through glass, handle & mirror)
+    const buildDoorSegment = (
+      isLeft: boolean,
+      frontZ: number,
+      segLen: number,
+      hasMirror: boolean,
+    ): THREE.Group => {
       const sign = isLeft ? 1 : -1;
       const hingeX = sign * (halfW - 0.05);
       const pivot = new THREE.Group();
-      pivot.position.set(hingeX, bodyBaseY + 0.12, sp.doorFrontZ);
-      const dMidZ = -sp.doorLen / 2;
-      // Painted door skin & interior armrest trim
-      addBoxTo(pivot, 0.1, sp.bodyH - 0.12, sp.doorLen - 0.04, paintMat, 0, (sp.bodyH - 0.12) / 2, dMidZ);
-      addBoxTo(pivot, 0.05, sp.bodyH - 0.2, sp.doorLen - 0.14, this.interiorMat, -sign * 0.06, (sp.bodyH - 0.12) / 2, dMidZ);
-      // Chrome handle & wing mirror
-      addBoxTo(pivot, 0.05, 0.06, 0.18, this.chromeMat, sign * 0.06, sp.bodyH - 0.24, dMidZ - sp.doorLen * 0.26);
-      addBoxTo(pivot, 0.18, 0.11, 0.12, paintMat, sign * 0.12, sp.bodyH - 0.04, -0.18);
-      // Framed see-through window glass + top/rear window frame bars
+      pivot.position.set(hingeX, bodyBaseY + 0.12, frontZ);
+      const dMidZ = -segLen / 2;
+      addBoxTo(pivot, 0.1, sp.bodyH - 0.12, segLen - 0.03, paintMat, 0, (sp.bodyH - 0.12) / 2, dMidZ);
+      addBoxTo(pivot, 0.05, sp.bodyH - 0.2, segLen - 0.12, this.interiorMat, -sign * 0.06, (sp.bodyH - 0.12) / 2, dMidZ);
+      addBoxTo(pivot, 0.04, 0.08, segLen * 0.45, this.seatMat, -sign * 0.085, sp.bodyH * 0.34, dMidZ); // Interior map pocket
+      addBoxTo(pivot, 0.05, 0.055, 0.16, this.chromeMat, sign * 0.06, sp.bodyH - 0.24, dMidZ - segLen * 0.24);
+      if (hasMirror) {
+        addBoxTo(pivot, 0.18, 0.11, 0.12, paintMat, sign * 0.12, sp.bodyH - 0.04, -0.18);
+      }
       const winH = sp.cabinH * 0.78;
       const winBase = sp.bodyH - 0.1;
-      addBoxTo(pivot, 0.04, winH, sp.doorLen - 0.18, this.glassMat, -sign * 0.02, winBase + winH / 2, dMidZ);
-      addBoxTo(pivot, 0.07, 0.07, sp.doorLen - 0.06, paintMat, -sign * 0.02, winBase + winH + 0.02, dMidZ);
-      addBoxTo(pivot, 0.07, winH, 0.08, paintMat, -sign * 0.02, winBase + winH / 2, -sp.doorLen + 0.06);
+      addBoxTo(pivot, 0.04, winH, segLen - 0.16, this.glassMat, -sign * 0.02, winBase + winH / 2, dMidZ);
+      addBoxTo(pivot, 0.07, 0.07, segLen - 0.05, paintMat, -sign * 0.02, winBase + winH + 0.02, dMidZ);
+      addBoxTo(pivot, 0.07, winH, 0.07, paintMat, -sign * 0.02, winBase + winH / 2, -segLen + 0.05);
       root.add(pivot);
       return pivot;
     };
 
-    rig.leftDoorPivot = buildSideDoor(true);
-    rig.rightDoorPivot = buildSideDoor(false);
+    if (sp.fourDoors) {
+      const frontLen = sp.doorLen * 0.52;
+      const rearDoorLen = sp.doorLen * 0.46;
+      const rearFrontZ = sp.doorFrontZ - frontLen - 0.04;
+      rig.leftDoorPivot = buildDoorSegment(true, sp.doorFrontZ, frontLen, true);
+      rig.rightDoorPivot = buildDoorSegment(false, sp.doorFrontZ, frontLen, true);
+      rig.rearLeftDoorPivot = buildDoorSegment(true, rearFrontZ, rearDoorLen, false);
+      rig.rearRightDoorPivot = buildDoorSegment(false, rearFrontZ, rearDoorLen, false);
+      rig.hasRearDoors = true;
+    } else {
+      rig.leftDoorPivot = buildDoorSegment(true, sp.doorFrontZ, sp.doorLen, true);
+      rig.rightDoorPivot = buildDoorSegment(false, sp.doorFrontZ, sp.doorLen, true);
+    }
     rig.hasDoors = true;
     rig.cockpitViewOffset.set(-0.36, beltY + 0.23, dashZ - 0.54);
 
-    // 8. Bumpers, Grille, Headlights, Taillights & Specialty Trim
+    // 8. Bumpers, Grille Slats, Fog Lamps, Plates, Exhaust & Specialty Trim
     const bumperMat = sp.chromeBumpers ? this.chromeMat : this.trimMat;
     addBoxTo(root, sp.bodyW + 0.04, 0.22, 0.28, bumperMat, 0, bodyBaseY + 0.06, sp.bodyLen / 2 - 0.02, 0, 0, dentTilt);
     addBoxTo(root, sp.bodyW + 0.04, 0.22, 0.28, bumperMat, 0, bodyBaseY + 0.06, -sp.bodyLen / 2 + 0.02, 0, 0, -dentTilt * 0.6);
-    addBoxTo(root, 0.76, 0.16, 0.06, this.chromeMat, 0, bodyBaseY + 0.3, sp.bodyLen / 2 + 0.01);
+    addBoxTo(root, 0.84, 0.2, 0.07, this.trimMat, 0, bodyBaseY + 0.3, sp.bodyLen / 2 + 0.01);
+    addBoxTo(root, 0.76, 0.05, 0.08, this.chromeMat, 0, bodyBaseY + 0.34, sp.bodyLen / 2 + 0.02);
+    addBoxTo(root, 0.76, 0.05, 0.08, this.chromeMat, 0, bodyBaseY + 0.26, sp.bodyLen / 2 + 0.02);
+    addBoxTo(root, 0.4, 0.1, 0.03, this.screenMat, 0, bodyBaseY + 0.08, sp.bodyLen / 2 + 0.13); // Front plate
+    addBoxTo(root, 0.4, 0.1, 0.03, this.screenMat, 0, bodyBaseY + 0.08, -sp.bodyLen / 2 - 0.13); // Rear plate
+    addBoxTo(root, 0.14, 0.08, 0.06, this.headlightMat, halfW - 0.26, bodyBaseY + 0.09, sp.bodyLen / 2 + 0.11); // Fog lamp L
+    addBoxTo(root, 0.14, 0.08, 0.06, this.headlightMat, -(halfW - 0.26), bodyBaseY + 0.09, sp.bodyLen / 2 + 0.11); // Fog lamp R
+    addBoxTo(root, 0.12, 0.1, 0.22, this.chromeMat, -halfW + 0.32, bodyBaseY - 0.04, -sp.bodyLen / 2 - 0.02); // Exhaust tip
     addBoxTo(root, 0.36, 0.16, 0.08, this.headlightMat, halfW - 0.34, bodyBaseY + 0.34, sp.bodyLen / 2 + 0.01);
     addBoxTo(root, 0.36, 0.16, 0.08, this.headlightMat, -(halfW - 0.34), bodyBaseY + 0.34, sp.bodyLen / 2 + 0.01);
     addBoxTo(root, 0.36, 0.2, 0.08, this.taillightMat, halfW - 0.32, bodyBaseY + 0.34, -sp.bodyLen / 2 - 0.01);
     addBoxTo(root, 0.36, 0.2, 0.08, this.taillightMat, -(halfW - 0.32), bodyBaseY + 0.34, -sp.bodyLen / 2 - 0.01);
+    addBoxTo(root, 0.06, 0.08, 0.18, this.trimMat, 0, roofY + 0.07, roofRearZ + 0.24); // Shark-fin antenna
+
+    if (v.type === 'suv' || v.type === 'double_cabin') {
+      // Side step footboards
+      addBoxTo(root, 0.18, 0.05, sp.doorLen + 0.1, this.chromeMat, halfW + 0.06, bodyBaseY - 0.04, sp.doorFrontZ - sp.doorLen / 2);
+      addBoxTo(root, 0.18, 0.05, sp.doorLen + 0.1, this.chromeMat, -(halfW + 0.06), bodyBaseY - 0.04, sp.doorFrontZ - sp.doorLen / 2);
+    }
 
     if (sp.hasRoofRack) {
       addBoxTo(root, 1.3, 0.08, 1.8, this.trimMat, 0, roofY + 0.08, roofMidZ);
@@ -783,11 +893,22 @@ export class VehicleMeshFactory {
 
     addWheel(0, wheelR, frontZ, wheelR, 0.14);
     addWheel(0, wheelR, rearZ, wheelR, 0.16);
+    // Front & rear brake disc rotors + calipers
+    addBoxTo(root, 0.03, wheelR * 0.65, wheelR * 0.65, this.chromeMat, 0.08, wheelR, frontZ);
+    addBoxTo(root, 0.04, 0.1, 0.1, this.batteryRedMat, 0.08, wheelR + 0.08, frontZ - 0.1);
+    addBoxTo(root, 0.03, wheelR * 0.55, wheelR * 0.55, this.chromeMat, 0.09, wheelR, rearZ);
 
     addBoxTo(root, 0.24, 0.34, 0.46, this.trimMat, 0, 0.42, 0.02);
+    addBoxTo(root, 0.18, 0.12, 0.32, this.chromeMat, 0, 0.36, 0.06); // Chrome engine cylinder fins
+    addBoxTo(root, 0.07, 0.28, 0.07, this.chromeMat, -0.14, 0.5, -0.42, 0.32, 0, 0); // Rear shock absorber L
+    addBoxTo(root, 0.07, 0.28, 0.07, this.chromeMat, 0.14, 0.5, -0.42, 0.32, 0, 0); // Rear shock absorber R
+    addBoxTo(root, 0.04, 0.26, 0.04, this.trimMat, -0.18, 0.18, -0.12, 0, 0, 0.35); // Kickstand
     addBoxTo(root, 0.14, 0.78, 0.14, this.chromeMat, 0, 0.72, frontZ - 0.14, -0.28, 0, 0);
     addBoxTo(root, 0.2, 0.18, 0.1, this.headlightMat, 0, 0.88, frontZ - 0.06);
+    addBoxTo(root, 0.06, 0.06, 0.06, this.headlightMat, -0.18, 0.9, frontZ - 0.08); // Front signal L
+    addBoxTo(root, 0.06, 0.06, 0.06, this.headlightMat, 0.18, 0.9, frontZ - 0.08); // Front signal R
     addBoxTo(root, 0.12, 0.1, 0.88, this.chromeMat, 0.18, 0.34, -0.32);
+    addBoxTo(root, 0.04, 0.08, 0.48, this.trimMat, 0.24, 0.36, -0.4); // Exhaust heat shield
 
     // Articulated Handlebar Assembly + Speedometer Pod + Mirrors + Hand Grips
     const handlePivot = new THREE.Group();
@@ -826,6 +947,9 @@ export class VehicleMeshFactory {
     rig.cockpitViewOffset.set(0, rig.motoSaddleY + 0.54, frontZ - 0.58);
 
     addBoxTo(root, 0.16, 0.1, 0.08, this.taillightMat, 0, 0.76, rearZ - 0.12);
+    addBoxTo(root, 0.2, 0.11, 0.03, this.screenMat, 0, 0.62, rearZ - 0.15); // Rear plate
+    addBoxTo(root, 0.06, 0.05, 0.06, this.taillightMat, -0.14, 0.74, rearZ - 0.12);
+    addBoxTo(root, 0.06, 0.05, 0.06, this.taillightMat, 0.14, 0.74, rearZ - 0.12);
 
     return {
       engine: new THREE.Vector3(0, 0.45, 0.05),
@@ -899,9 +1023,22 @@ export class VehicleMeshFactory {
     addBoxTo(root, 0.18, 0.06, length - 1.4, this.gaugeMat, 0, 0.65 + height - 0.3, -0.2);
     for (let rz = length / 2 - 1.35; rz >= -length / 2 + 0.85; rz -= 0.95) {
       for (const sx of [-0.48, 0.48]) {
-        addBoxTo(root, 0.56, 0.52, 0.42, this.seatMat, sx, 1.1, rz);
+        addBoxTo(root, 0.56, 0.54, 0.42, this.seatMat, sx, 1.12, rz);
+        addBoxTo(root, 0.38, 0.16, 0.12, this.interiorMat, sx, 1.44, rz - 0.15); // Seat headrest
       }
+      addBoxTo(root, 0.03, height - 0.55, 0.03, this.chromeMat, 0.16, 0.68 + (height - 0.55) / 2, rz); // Overhead handrail stanchions
     }
+    // Lower luggage compartment doors, front LED route display & wipers
+    for (const lz of [-0.9, 0.55]) {
+      addBoxTo(root, 0.04, lowerWallH * 0.62, 1.2, this.trimMat, halfW + 0.01, 0.72 + lowerWallH * 0.4, lz);
+      addBoxTo(root, 0.04, lowerWallH * 0.62, 1.2, this.trimMat, -(halfW + 0.01), 0.72 + lowerWallH * 0.4, lz);
+    }
+    addBoxTo(root, 1.1, 0.18, 0.05, this.screenMat, 0, 0.68 + height - 0.16, length / 2 + 0.01); // Route marquee
+    addBoxTo(root, 0.68, 0.03, 0.03, this.trimMat, -0.45, 0.72 + lowerWallH + 0.12, length / 2 + 0.03, 0, 0, 0.25); // Wiper L
+    addBoxTo(root, 0.68, 0.03, 0.03, this.trimMat, 0.45, 0.72 + lowerWallH + 0.12, length / 2 + 0.03, 0, 0, 0.25); // Wiper R
+    // Twin bus long-arm side mirrors
+    addBoxTo(root, 0.16, 0.26, 0.1, this.trimMat, halfW + 0.14, 0.72 + lowerWallH + 0.25, length / 2 + 0.14);
+    addBoxTo(root, 0.16, 0.26, 0.1, this.trimMat, -(halfW + 0.14), 0.72 + lowerWallH + 0.25, length / 2 + 0.14);
 
     // Articulated Front Passenger Door (+X side)
     const busDoorPivot = new THREE.Group();
@@ -991,10 +1128,23 @@ export class VehicleMeshFactory {
     addBoxTo(root, 0.28, 0.18, 0.05, this.screenMat, 0, 1.58, cabZ + 0.34);
     addBoxTo(root, 0.05, 0.24, 0.05, this.chromeMat, 0, 1.22, cabZ + 0.02, -0.15, 0, 0);
     for (const sx of [-0.44, 0.44]) {
-      addBoxTo(root, 0.46, 0.56, 0.42, this.seatMat, sx, 1.26, cabZ - 0.22);
+      addBoxTo(root, 0.46, 0.58, 0.42, this.seatMat, sx, 1.28, cabZ - 0.22);
+      addBoxTo(root, 0.26, 0.16, 0.1, this.interiorMat, sx, 1.62, cabZ - 0.34); // Truck seat headrest
     }
     if (isHeavy) {
       addBoxTo(root, 1.78, 0.22, 0.52, this.seatMat, 0, 1.28, cabZ - 0.6);
+    }
+    // Cab step ladders, twin vertical mirrors, diesel fuel tanks, air tanks & roof marker lights
+    addBoxTo(root, 0.16, 0.05, 0.52, this.chromeMat, 1.09, 0.68, cabZ + 0.1);
+    addBoxTo(root, 0.16, 0.05, 0.52, this.chromeMat, -1.09, 0.68, cabZ + 0.1);
+    for (const mx of [-1.18, 1.18]) {
+      addBoxTo(root, 0.06, 0.44, 0.06, this.chromeMat, mx, 1.55, cabZ + 0.58);
+      addBoxTo(root, 0.12, 0.3, 0.08, this.trimMat, mx, 1.56, cabZ + 0.6);
+    }
+    addBoxTo(root, 0.34, 0.32, 0.88, this.chromeMat, 0.94, 0.56, -0.1); // Diesel tank
+    addBoxTo(root, 0.22, 0.22, 0.68, this.batteryRedMat, -0.92, 0.56, -0.1); // Air pressure tank
+    for (const lx of [-0.72, 0, 0.72]) {
+      addBoxTo(root, 0.14, 0.06, 0.1, this.headlightMat, lx, 0.86 + cabH, cabZ + 0.72);
     }
 
     // Articulated Truck Cab Doors
@@ -1018,8 +1168,17 @@ export class VehicleMeshFactory {
     addBoxTo(root, 0.36, 0.22, 0.08, this.headlightMat, -0.76, 1.02, scaleLen / 2 - 0.04);
 
     if (isBox) {
-      addBoxTo(root, 2.24, 2.05, 3.45, this.boxCargoMat, 0, 1.88, -0.82);
-      addBoxTo(root, 2.28, 0.16, 3.48, paintMat, 0, 1.88, -0.82);
+      addBoxTo(root, 2.24, 2.05, 3.25, this.boxCargoMat, 0, 1.88, -0.72);
+      addBoxTo(root, 2.28, 0.16, 3.3, paintMat, 0, 1.88, -0.72);
+      // Articulated rear cargo hatch shutter (lifts upward)
+      const boxDoorPivot = new THREE.Group();
+      boxDoorPivot.position.set(0, 2.84, -2.36);
+      addBoxTo(boxDoorPivot, 2.16, 1.92, 0.1, this.boxCargoMat, 0, -0.96, 0);
+      addBoxTo(boxDoorPivot, 1.6, 0.07, 0.06, this.chromeMat, 0, -1.8, -0.06);
+      root.add(boxDoorPivot);
+      rig.trunkPivot = boxDoorPivot;
+      rig.hasTrunk = true;
+      rig.trunkIsTailgate = false;
     } else if (isDump) {
       addBoxTo(root, 2.24, 1.18, 3.55, this.dumpCargoMat, 0, 1.48, -0.85, -0.05, 0, 0);
       addBoxTo(root, 2.05, 0.25, 3.35, this.trimMat, 0, 1.98, -0.85, -0.05, 0, 0);
@@ -1028,8 +1187,16 @@ export class VehicleMeshFactory {
       addBoxTo(root, 0.9, 0.35, 0.9, this.chromeMat, 0, 1.12, -1.75);
       addBoxTo(root, 2.1, 0.5, 0.85, paintMat, 0, 2.6, cabZ - 0.35, -0.25, 0, 0);
     } else {
-      addBoxTo(root, 2.14, 0.55, 3.35, paintMat, 0, 1.12, -0.82);
-      addBoxTo(root, 1.98, 0.16, 3.2, this.trimMat, 0, 1.25, -0.82);
+      addBoxTo(root, 2.14, 0.55, 3.2, paintMat, 0, 1.12, -0.75);
+      addBoxTo(root, 1.98, 0.16, 3.08, this.trimMat, 0, 1.25, -0.75);
+      // Drop-down pickup/light-truck tailgate
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.88, -scaleLen / 2 + 0.14);
+      addBoxTo(tailPivot, 2.1, 0.5, 0.1, paintMat, 0, 0.25, 0);
+      root.add(tailPivot);
+      rig.trunkPivot = tailPivot;
+      rig.hasTrunk = true;
+      rig.trunkIsTailgate = true;
     }
 
     addBoxTo(root, 0.32, 0.18, 0.08, this.taillightMat, 0.78, 0.74, -scaleLen / 2);

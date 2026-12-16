@@ -10,6 +10,7 @@ import type { EconomyService } from '@/economy/EconomyService';
 import { calcMarketValue } from '@/economy/ValuationService';
 import type { StaffService } from '@/systems/StaffService';
 import { clamp } from '@/utils/format';
+import { JUNKYARD_REPAIR_SURCHARGE } from '@/marketplace/JunkyardService';
 import type { SparepartService } from './SparepartService';
 
 export interface RepairQuote {
@@ -24,6 +25,7 @@ export interface RepairQuote {
   totalCost: number;
   gain: number;
   durationSec: number;
+  isJunkyardExtra?: boolean;
 }
 
 export interface RepairOptions {
@@ -64,13 +66,14 @@ export class WorkshopService {
     );
     const discount = 1 - totalDiscount;
     const catMult = CATEGORY_COST_MULTIPLIER[vehicle.category];
+    const junkMult = vehicle.isJunkyard ? JUNKYARD_REPAIR_SURCHARGE : 1;
 
     const hasPartInStock = this.spareparts.getStock(spec.partId) > 0;
     const laborCost =
-      Math.round((spec.laborCost * catMult * discount) / 50_000) * 50_000;
+      Math.round((spec.laborCost * catMult * junkMult * discount) / 50_000) * 50_000;
     const partCost = hasPartInStock
       ? 0
-      : Math.round((spec.emergencyPartCost * catMult) / 50_000) * 50_000;
+      : Math.round((spec.emergencyPartCost * catMult * junkMult) / 50_000) * 50_000;
 
     const partCfg = SPAREPARTS_CATALOG.find((p) => p.id === spec.partId);
 
@@ -85,7 +88,8 @@ export class WorkshopService {
       partCost,
       totalCost: laborCost + partCost,
       gain: spec.gain,
-      durationSec: spec.durationSec,
+      durationSec: Number((spec.durationSec * (vehicle.isJunkyard ? 1.35 : 1)).toFixed(1)),
+      isJunkyardExtra: Boolean(vehicle.isJunkyard),
     };
   }
 
