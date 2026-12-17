@@ -60,9 +60,12 @@ export class WorkshopService {
   getRepairQuote(vehicle: Vehicle, compKey: ComponentKey): RepairQuote {
     const spec = REPAIR_SPECS[compKey];
     const currentCond = vehicle.cond[compKey] ?? 50;
+    const staffDiscount =
+      this.staff.getMechanicLaborDiscount() +
+      (compKey === 'clean' ? this.staff.getDetailingLaborDiscount() : 0);
     const totalDiscount = Math.min(
       0.45,
-      this.spareparts.getToolDiscount() + this.staff.getMechanicLaborDiscount(),
+      this.spareparts.getToolDiscount() + staffDiscount,
     );
     const discount = 1 - totalDiscount;
     const catMult = CATEGORY_COST_MULTIPLIER[vehicle.category];
@@ -73,7 +76,9 @@ export class WorkshopService {
       Math.round((spec.laborCost * catMult * junkMult * discount) / 50_000) * 50_000;
     const partCost = hasPartInStock
       ? 0
-      : Math.round((spec.emergencyPartCost * catMult * junkMult) / 50_000) * 50_000;
+      : this.spareparts.getEffectivePartPrice(
+          spec.emergencyPartCost * catMult * junkMult,
+        );
 
     const partCfg = SPAREPARTS_CATALOG.find((p) => p.id === spec.partId);
 
@@ -153,6 +158,11 @@ export class WorkshopService {
         Math.round((calcMarketValue(v) * 1.08) / 500_000) * 500_000,
       );
     }, `workshop:repair:${compKey}`);
+    this.staff.recordWork(
+      compKey === 'paint' || compKey === 'clean'
+        ? 'staff_detailer'
+        : 'staff_mechanic',
+    );
 
     const updated = this.store
       .getState()
@@ -197,6 +207,7 @@ export class WorkshopService {
         Math.round((calcMarketValue(v) * 1.08) / 500_000) * 500_000,
       );
     }, 'workshop:battery_boost');
+    this.staff.recordWork('staff_mechanic');
 
     const updated = this.store
       .getState()

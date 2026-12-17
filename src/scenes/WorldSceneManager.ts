@@ -3,7 +3,14 @@ import {
   SimulatorCamera,
   type CameraViewMode,
 } from '@/camera/SimulatorCamera';
-import type { GameState, QualityPreset, Vehicle, VehicleCategory } from '@/core/Types';
+import type {
+  ComponentKey,
+  GameState,
+  QualityPreset,
+  StaffId,
+  Vehicle,
+  VehicleCategory,
+} from '@/core/Types';
 import { calcOverallCondition } from '@/economy/ValuationService';
 import { pickDeterministicMarketSeller } from '@/marketplace/MarketplaceService';
 import { clamp, formatIDR } from '@/utils/format';
@@ -17,6 +24,9 @@ import {
   animateCharacterMotoMount,
   animateCharacterMotoRide,
   animateCharacterNegotiation,
+  animateCharacterRepair,
+  animateCharacterStaffGreeting,
+  animateCharacterStaffIdle,
   animateCharacterWalk,
   createCharacterRig,
   resetCharacterPose,
@@ -24,6 +34,7 @@ import {
   type CharacterAppearance,
   type CharacterRig,
   type NpcAnimationMood,
+  type StaffAnimationRole,
 } from '@/world/CharacterMesh';
 import {
   DayNightCycle,
@@ -159,6 +170,18 @@ interface ActiveParticleBurst {
   maxAge: number;
 }
 
+interface StaffWorkOrder {
+  staffId: StaffId;
+  vehicleId: string;
+  component: ComponentKey;
+  action: 'repair' | 'delivery';
+  stage: 'walk' | 'inspect' | 'work' | 'test' | 'return';
+  stageElapsed: number;
+  targetX: number;
+  targetZ: number;
+  statusEl: HTMLDivElement;
+}
+
 interface AmbientTrafficCar {
   mesh: THREE.Group;
   waypoints: readonly { x: number; z: number }[];
@@ -189,6 +212,20 @@ interface AmbientAnimal {
 }
 
 const NPC_COLORS = [0x3b82f6, 0x10b981, 0xec4899, 0x8b5cf6, 0xeab308];
+const COMPONENT_LABELS: Record<ComponentKey, string> = {
+  engine: 'mesin',
+  transmission: 'transmisi',
+  tires: 'ban',
+  body: 'bodi',
+  interior: 'interior',
+  electrical: 'kelistrikan',
+  brakes: 'rem',
+  chain: 'rantai',
+  chassis: 'sasis',
+  hydraulic: 'hidrolik',
+  paint: 'cat',
+  clean: 'detailing',
+};
 
 /**
  * Runs the walkable & drivable 3D Dealership Hub simulator: player character,
@@ -246,7 +283,15 @@ export class WorldSceneManager {
   >();
   private readonly parkedOverrides = new Map<string, WorldSpot>();
   private readonly lastVehicleLocation = new Map<string, string>();
+  private readonly lastVehicleClean = new Map<string, number>();
   private readonly particleBursts: ActiveParticleBurst[] = [];
+  private readonly staffRigsById = new Map<StaffId, CharacterRig>();
+  private readonly staffWorkQueue: StaffWorkOrder[] = [];
+  private readonly activeStaffWork = new Map<StaffId, StaffWorkOrder>();
+  private readonly staffLastPositions = new Map<StaffId, { x: number; z: number; ry: number }>();
+  private readonly staffHomePositions = new Map<StaffId, WorldSpot>();
+  private staffGreetingSeconds = 0;
+  private staffGreetingSpeed = 8;
 
   private pendingEnter: {
     vehicleId: string;
@@ -915,6 +960,7 @@ export class WorldSceneManager {
   triggerWorkshopEffect(
     vehicleId: string,
     kind: 'repair' | 'paint' | 'clean',
+    component: ComponentKey = kind === 'paint' ? 'paint' : kind === 'clean' ? 'clean' : 'engine',
   ): void {
     const mesh = this.vehicleMeshesById.get(vehicleId);
     if (!mesh) return;
@@ -953,6 +999,203 @@ export class WorldSceneManager {
 
     this.effectsGroup.add(group);
     this.particleBursts.push({ group, age: 0, maxAge: 1.05 });
+
+    const workerId: StaffId | null =
+      kind === 'clean' || kind === 'paint'
+        ? this.staffRigsById.has('staff_detailer')
+          ? 'staff_detailer'
+          : this.staffRigsById.has('staff_mechanic')
+            ? 'staff_mechanic'
+            : null
+        : this.staffRigsById.has('staff_mechanic')
+          ? 'staff_mechanic'
+          : null;
+    if (workerId) this.enqueueStaffWork(workerId, vehicleId, component);
+  }
+
+  private enqueueStaffWork(
+    staffId: StaffId,
+    vehicleId: string,
+    component: ComponentKey,
+    action: 'repair' | 'delivery' = 'repair',
+  ): void {
+    const vehicleMesh = this.vehicleMeshesById.get(vehicleId);
+    if (!vehicleMesh || !this.staffRigsById.has(staffId)) return;
+    const statusEl = document.createElement('div');
+    statusEl.className = 'staff-work-label';
+    this.labelsLayer.appendChild(statusEl);
+    const side = staffId === 'staff_detailer' ? -1 : 1;
+    this.staffWorkQueue.push({
+      staffId,
+      vehicleId,
+      component,
+      action,
+      stage: 'walk',
+      stageElapsed: 0,
+      targetX: vehicleMesh.position.x + side * 1.35,
+      targetZ: vehicleMesh.position.z + 0.75,
+      statusEl,
+    });
+    this.updateStaffWorkLabels();
+  }
+
+  private updateStaffWorkLabels(): void {
+    const queuePositions = new Map<StaffWorkOrder, number>();
+    const pendingCounts = new Map<StaffId, number>();
+    for (const job of this.staffWorkQueue) {
+      const position = (pendingCounts.get(job.staffId) ?? 0) + 1;
+      pendingCounts.set(job.staffId, position);
+      queuePositions.set(job, position);
+    }
+
+    for (const job of [...this.activeStaffWork.values(), ...this.staffWorkQueue]) {
+      const mesh = this.vehicleMeshesById.get(job.vehicleId);
+      if (!mesh) {
+        job.statusEl.style.display = 'none';
+        continue;
+      }
+      let stageText = '';
+      if (this.activeStaffWork.get(job.staffId) !== job) {
+        stageText = `Antrian bengkel · #${queuePositions.get(job) ?? 1}`;
+      } else {
+        const label = COMPONENT_LABELS[job.component];
+        stageText = job.action === 'delivery'
+          ? job.stage === 'walk' ? 'Sopir menuju kendaraan' :
+            job.stage === 'inspect' ? 'Menyiapkan kendaraan' :
+            job.stage === 'work' ? 'Pengantaran kendaraan' :
+            job.stage === 'test' ? 'Serah terima kendaraan' :
+            'Kembali ke pos'
+          : job.stage === 'walk' ? 'Mekanik menuju kendaraan' :
+            job.stage === 'inspect' ? `Memeriksa ${label}` :
+            job.stage === 'work' ? `Mengerjakan ${label}` :
+            job.stage === 'test' ? 'Tes hasil pekerjaan' :
+            'Kembali ke pos';
+      }
+      this.scratchVec
+        .set(mesh.position.x, mesh.position.y + 2.6, mesh.position.z)
+        .project(this.cameraRig.camera);
+      if (this.scratchVec.z > 1) {
+        job.statusEl.style.display = 'none';
+        continue;
+      }
+      const sx = (this.scratchVec.x * 0.5 + 0.5) * this.viewportW;
+      const sy = (-this.scratchVec.y * 0.5 + 0.5) * this.viewportH;
+      job.statusEl.style.display = 'block';
+      job.statusEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      job.statusEl.textContent = stageText;
+    }
+  }
+
+  private stepStaffWork(dt: number, elapsed: number): void {
+    this.staffGreetingSeconds = Math.max(0, this.staffGreetingSeconds - dt);
+    for (const [staffId, rig] of this.staffRigsById) {
+      if (this.activeStaffWork.has(staffId)) continue;
+      if (staffId === 'staff_sales' && this.staffGreetingSeconds > 0) {
+        animateCharacterStaffGreeting(rig, elapsed, this.staffGreetingSpeed);
+      } else {
+        animateCharacterStaffIdle(rig, staffId as StaffAnimationRole, elapsed, this.staffHomePositions.get(staffId)?.x);
+      }
+    }
+
+    for (const staffId of this.staffRigsById.keys()) {
+      if (this.activeStaffWork.has(staffId)) continue;
+      const queuedIndex = this.staffWorkQueue.findIndex((job) => job.staffId === staffId);
+      if (queuedIndex >= 0) {
+        const [job] = this.staffWorkQueue.splice(queuedIndex, 1);
+        if (job) this.activeStaffWork.set(staffId, job);
+      }
+    }
+
+    for (const [staffId, job] of this.activeStaffWork) {
+      const rig = this.staffRigsById.get(staffId);
+      const vehicle = this.vehicleMeshesById.get(job.vehicleId);
+      if (!rig || !vehicle) {
+        this.finishStaffWork(job);
+        continue;
+      }
+      job.stageElapsed += dt;
+
+      if (job.stage === 'walk' || job.stage === 'return') {
+        const home = this.staffHomePositions.get(staffId);
+        const tx = job.stage === 'walk' ? job.targetX : home?.x ?? rig.root.position.x;
+        const tz = job.stage === 'walk' ? job.targetZ : home?.z ?? rig.root.position.z;
+        const dx = tx - rig.root.position.x;
+        const dz = tz - rig.root.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < 0.18) {
+          rig.root.position.x = tx;
+          rig.root.position.z = tz;
+          if (job.stage === 'walk') {
+            job.stage = 'inspect';
+            job.stageElapsed = 0;
+            rig.root.rotation.y = Math.atan2(vehicle.position.x - tx, vehicle.position.z - tz);
+            if (
+              job.action === 'repair' &&
+              (job.component === 'engine' || job.component === 'electrical')
+            ) {
+              this.setVehiclePartsOpen(job.vehicleId, { hood: true });
+            }
+          } else {
+            this.finishStaffWork(job);
+          }
+        } else {
+          const step = Math.min(distance, 3.4 * dt);
+          rig.root.position.x += (dx / distance) * step;
+          rig.root.position.z += (dz / distance) * step;
+          rig.root.rotation.y = Math.atan2(dx, dz);
+          rig.root.position.y = 0;
+          animateCharacterWalk(rig, 0.82, elapsed);
+        }
+      } else if (job.stage === 'inspect') {
+        rig.root.position.y = 0;
+        rig.head.rotation.x = 0.2 + Math.sin(elapsed * 2.6) * 0.04;
+        rig.leftArm.rotation.x = -0.35;
+        rig.rightArm.rotation.x = -0.35;
+        if (job.stageElapsed >= 0.55) {
+          job.stage = 'work';
+          job.stageElapsed = 0;
+        }
+      } else if (job.stage === 'work') {
+        if (job.action === 'delivery') {
+          animateCharacterStaffGreeting(rig, elapsed, 3.8);
+        } else {
+          animateCharacterRepair(rig, job.component, elapsed);
+        }
+        if (job.stageElapsed >= 1.35) {
+          job.stage = 'test';
+          job.stageElapsed = 0;
+        }
+      } else if (job.stage === 'test') {
+        rig.root.position.y = 0;
+        rig.head.rotation.x = Math.sin(elapsed * 5) * 0.08;
+        rig.leftArm.rotation.x = -0.25;
+        rig.rightArm.rotation.x = -0.25;
+        if (job.stageElapsed >= 0.6) {
+          if (
+            job.action === 'repair' &&
+            (job.component === 'engine' || job.component === 'electrical')
+          ) {
+            this.setVehiclePartsOpen(job.vehicleId, { hood: false });
+          }
+          job.stage = 'return';
+          job.stageElapsed = 0;
+        }
+      }
+    }
+
+    this.updateStaffWorkLabels();
+  }
+
+  private finishStaffWork(job: StaffWorkOrder): void {
+    this.activeStaffWork.delete(job.staffId);
+    if (job.statusEl.parentElement === this.labelsLayer) {
+      this.labelsLayer.removeChild(job.statusEl);
+    }
+    const rig = this.staffRigsById.get(job.staffId);
+    if (rig) {
+      resetCharacterPose(rig);
+      rig.root.position.y = 0;
+    }
   }
 
   teleportPlayerTo(
@@ -1053,7 +1296,7 @@ export class WorldSceneManager {
 
   private lastShowroomKey = '';
 
-  syncWorldState(state: GameState): void {
+  syncWorldState(state: GameState, reason?: string): void {
     this.player.setProfile(state.playerProfile);
     const showroomBuilt = state.upgrades.includes('showroom_2');
     const showroomVip = state.upgrades.includes('showroom_3');
@@ -1077,6 +1320,13 @@ export class WorldSceneManager {
       this.world.updateShowroomSign(state.showroomName, showroomVip);
     }
 
+    for (const [staffId, rig] of this.staffRigsById) {
+      this.staffLastPositions.set(staffId, {
+        x: rig.root.position.x,
+        z: rig.root.position.z,
+        ry: rig.root.rotation.y,
+      });
+    }
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
     this.vehicleMeshesById.clear();
@@ -1086,6 +1336,7 @@ export class WorldSceneManager {
     this.negotiableNpcsById.clear();
     this.npcNamesById.clear();
     this.walkingNpcs.clear();
+    this.staffRigsById.clear();
     this.dynamicColliders.length = 0;
     this.vehicleCollidersById.clear();
     this.npcColliderBoxes.length = 0;
@@ -1104,10 +1355,24 @@ export class WorldSceneManager {
 
     const realShadows = this.quality === 'high';
 
+    const driverDeliveries: string[] = [];
+    const detailerWork: string[] = [];
     for (const v of state.vehicles) {
+      const prevClean = this.lastVehicleClean.get(v.id);
+      if (
+        reason === 'staff:work_day' &&
+        prevClean !== undefined &&
+        v.location === 'showroom' &&
+        v.cond.clean > prevClean &&
+        state.staff.includes('staff_detailer')
+      ) {
+        detailerWork.push(v.id);
+      }
+      this.lastVehicleClean.set(v.id, v.cond.clean);
       const prevLoc = this.lastVehicleLocation.get(v.id);
       if (prevLoc && prevLoc !== v.location) {
         this.parkedOverrides.delete(v.id);
+        if (state.staff.includes('staff_driver')) driverDeliveries.push(v.id);
       }
       this.lastVehicleLocation.set(v.id, v.location);
     }
@@ -1244,6 +1509,8 @@ export class WorldSceneManager {
     let motoIdx = 0;
     let truckIdx = 0;
     let busIdx = 0;
+    let newBuyerArrivals = 0;
+    let greetingSpeed = 8;
 
     srList.forEach((v, idx) => {
       const override = this.parkedOverrides.get(v.id);
@@ -1308,6 +1575,9 @@ export class WorldSceneManager {
         this.seenBuyerOfferIds.add(off.id);
 
         if (isNewBuyer) {
+          newBuyerArrivals += 1;
+          const buyerStyle = off.customerType.toLowerCase();
+          greetingSpeed = buyerStyle.includes('kolektor') ? 10 : buyerStyle.includes('pedagang') ? 7 : 8;
           // Queue up cleanly outside entrance along street sidewalk -> entrance doorway -> showroom bay
           const streetSideX = entryX - 5.2 - oIdx * 1.45;
           const streetSideZ = entryZ > 20 ? 29.0 : 2.6;
@@ -1409,47 +1679,110 @@ export class WorldSceneManager {
     spbuClerk.root.rotation.y = this.world.spbuClerkSpot.ry;
     this.npcsGroup.add(spbuClerk.root);
 
-    if (state.staff.includes('staff_mechanic')) {
-      const mech = createCharacterRig({
-        gender: 'male',
-        ageGroup: 'adult',
-        shirtColor: 0xea580c,
-        pantsColor: 0x1e293b,
-        hairStyle: 'short',
-        clothing: 'mechanic_overall',
-        beard: true,
-        hatColor: 0x1e293b,
-        accessory: 'wrench',
+    const staffDefinitions: {
+      id: StaffId;
+      appearance: CharacterAppearance;
+      spot: WorldSpot;
+    }[] = [
+      {
+        id: 'staff_mechanic',
+        appearance: {
+          gender: 'male', ageGroup: 'adult', shirtColor: 0xea580c,
+          pantsColor: 0x1e293b, hairStyle: 'short', clothing: 'mechanic_overall',
+          beard: true, hatColor: 0x1e293b, accessory: 'wrench',
+        },
+        spot: this.world.mechanicStaffSpot,
+      },
+      {
+        id: 'staff_sales',
+        appearance: {
+          gender: 'female', ageGroup: 'young', shirtColor: 0xec4899,
+          pantsColor: 0x0f172a, hairStyle: 'ponytail', hairColor: 0x3b2314,
+          clothing: 'suit', tieColor: 0xfef3c7, accessory: 'headset', hatColor: null,
+        },
+        spot: this.world.salesStaffSpot,
+      },
+      {
+        id: 'staff_detailer',
+        appearance: {
+          gender: 'female', ageGroup: 'adult', shirtColor: 0x0f766e,
+          pantsColor: 0x1e293b, hairStyle: 'hijab', hairColor: 0x134e4a,
+          clothing: 'vest', accessory: 'sponge', hatColor: null,
+        },
+        spot: { x: -10.8, z: -7.5, ry: -Math.PI / 2 },
+      },
+      {
+        id: 'staff_accountant',
+        appearance: {
+          gender: 'male', ageGroup: 'adult', shirtColor: 0x334155,
+          pantsColor: 0x0f172a, hairStyle: 'short', clothing: 'suit',
+          tieColor: 0x38bdf8, glasses: true, accessory: 'clipboard', hatColor: null,
+        },
+        spot: { x: -4.2, z: -10.2, ry: 0 },
+      },
+      {
+        id: 'staff_stock_manager',
+        appearance: {
+          gender: 'male', ageGroup: 'adult', shirtColor: 0x0369a1,
+          pantsColor: 0x1e293b, hairStyle: 'short', clothing: 'vest',
+          glasses: true, accessory: 'inventory_tablet', hatColor: null,
+        },
+        spot: { x: -19.7, z: 12.5, ry: Math.PI },
+      },
+      {
+        id: 'staff_driver',
+        appearance: {
+          gender: 'male', ageGroup: 'adult', shirtColor: 0x15803d,
+          pantsColor: 0x1e293b, hairStyle: 'pompadour', clothing: 'jacket',
+          accessory: 'keys', hatColor: null,
+        },
+        spot: { x: 10.8, z: 12.6, ry: Math.PI },
+      },
+      {
+        id: 'staff_photographer',
+        appearance: {
+          gender: 'female', ageGroup: 'young', shirtColor: 0x7c3aed,
+          pantsColor: 0x1e293b, hairStyle: 'ponytail', clothing: 'casual',
+          accessory: 'camera', hatColor: null,
+        },
+        spot: { x: 11.2, z: -4.6, ry: Math.PI / 2 },
+      },
+      {
+        id: 'staff_security',
+        appearance: {
+          gender: 'male', ageGroup: 'adult', shirtColor: 0x1e293b,
+          pantsColor: 0x0f172a, hairStyle: 'short', clothing: 'vest',
+          glasses: true, accessory: 'radio', hatColor: 0x0f172a,
+        },
+        spot: { x: 16.8, z: 7.2, ry: -Math.PI / 2 },
+      },
+    ];
+
+    for (const profile of staffDefinitions) {
+      if (!state.staff.includes(profile.id)) continue;
+      const rig = createCharacterRig(profile.appearance);
+      const saved = this.staffLastPositions.get(profile.id);
+      rig.root.position.set(saved?.x ?? profile.spot.x, 0, saved?.z ?? profile.spot.z);
+      rig.root.rotation.y = saved?.ry ?? profile.spot.ry;
+      this.npcsGroup.add(rig.root);
+      this.staffRigsById.set(profile.id, rig);
+      this.staffHomePositions.set(profile.id, profile.spot);
+      this.staffLastPositions.set(profile.id, {
+        x: rig.root.position.x,
+        z: rig.root.position.z,
+        ry: rig.root.rotation.y,
       });
-      mech.root.position.set(
-        this.world.mechanicStaffSpot.x,
-        0,
-        this.world.mechanicStaffSpot.z,
-      );
-      mech.root.rotation.y = this.world.mechanicStaffSpot.ry;
-      this.npcsGroup.add(mech.root);
     }
 
-    if (state.staff.includes('staff_sales')) {
-      const sales = createCharacterRig({
-        gender: 'female',
-        ageGroup: 'young',
-        shirtColor: 0xec4899,
-        pantsColor: 0x0f172a,
-        hairStyle: 'ponytail',
-        hairColor: 0x3b2314,
-        clothing: 'suit',
-        tieColor: 0xfef3c7,
-        accessory: 'headset',
-        hatColor: null,
-      });
-      sales.root.position.set(
-        this.world.salesStaffSpot.x,
-        0,
-        this.world.salesStaffSpot.z,
-      );
-      sales.root.rotation.y = this.world.salesStaffSpot.ry;
-      this.npcsGroup.add(sales.root);
+    if (newBuyerArrivals > 0 && this.staffRigsById.has('staff_sales')) {
+      this.staffGreetingSeconds = 1.8;
+      this.staffGreetingSpeed = newBuyerArrivals > 1 ? Math.max(9, greetingSpeed) : greetingSpeed;
+    }
+    for (const vehicleId of driverDeliveries) {
+      this.enqueueStaffWork('staff_driver', vehicleId, 'engine', 'delivery');
+    }
+    for (const vehicleId of detailerWork) {
+      this.enqueueStaffWork('staff_detailer', vehicleId, 'clean');
     }
 
     // 5. Residential Neighborhood parked cars + Homeowners
@@ -2341,6 +2674,7 @@ export class WorldSceneManager {
       this.stepVehicleArticulation(dt);
       this.stepTrafficSignals(elapsed);
       this.stepAmbientLife(dt, elapsed);
+      this.stepStaffWork(dt, elapsed);
 
       // Animate hydraulic workshop service lifts
       for (const [vid, liftOffset] of this.workshopLiftTargets.entries()) {
@@ -2660,6 +2994,13 @@ export class WorldSceneManager {
   dispose(): void {
     this.pause();
     this.resizeObserver.disconnect();
+    for (const job of [...this.staffWorkQueue, ...this.activeStaffWork.values()]) {
+      if (job.statusEl.parentElement === this.labelsLayer) {
+        this.labelsLayer.removeChild(job.statusEl);
+      }
+    }
+    this.staffWorkQueue.length = 0;
+    this.activeStaffWork.clear();
     document.removeEventListener('visibilitychange', this.onVisibilityBound);
     this.renderer.domElement.removeEventListener(
       'webglcontextlost',

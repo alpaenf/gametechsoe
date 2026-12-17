@@ -1,7 +1,7 @@
 import type { EventBus } from './EventBus';
 import type { GameState } from './Types';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 export const STARTING_CAPITAL_IDR = 100_000_000;
 export const DEFAULT_SHOWROOM_NAME = 'Showroom Otomotif';
 
@@ -40,6 +40,7 @@ export function createBaseState(showroomName = DEFAULT_SHOWROOM_NAME): GameState
     tools: [],
     upgrades: [],
     staff: [],
+    staffProgress: {},
     dailyEvent: {
       headline: 'Hari Pembukaan Bisnis Otomotif',
       detail: 'Pasar kendaraan bekas ramai. Cari unit potensial di Pasar, Perumahan, atau Lelang Sitaan!',

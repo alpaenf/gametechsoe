@@ -27,7 +27,7 @@ export interface WorkshopCallbacks {
   onSelectComponent: (key: ComponentKey) => void;
   onSelectPaint: (hex: string) => void;
   onSelectFinish: (finish: PaintFinish) => void;
-  onRepairDone: () => void;
+  onRepairDone: (repair?: { vehicleId: string; component: ComponentKey }) => void;
   onNavigate: (view: AppView) => void;
 }
 
@@ -314,10 +314,11 @@ export function renderWorkshopView(
               ? 'clean'
               : 'repair',
         );
+        callbacks.onRepairDone({ vehicleId: vehicle.id, component: validComp });
       } else {
         sfx.play('error');
+        callbacks.onRepairDone();
       }
-      callbacks.onRepairDone();
     }, 580);
   });
 
@@ -326,7 +327,7 @@ export function renderWorkshopView(
     if (session.workshop.useBatteryBoost(vehicle.id)) {
       viewState.lastResultNote = `Aki Terpasang: Mesin ${beforeEng}% → ${clamp(beforeEng + 22, 0, 100)}%`;
       sfx.play('repair');
-      callbacks.onRepairDone();
+      callbacks.onRepairDone({ vehicleId: vehicle.id, component: 'engine' });
     } else {
       sfx.play('error');
     }

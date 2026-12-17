@@ -84,6 +84,21 @@ export interface Vehicle {
 }
 
 export type BusinessLevelId = 1 | 2 | 3 | 4 | 5;
+export type StaffId =
+  | 'staff_mechanic'
+  | 'staff_sales'
+  | 'staff_detailer'
+  | 'staff_accountant'
+  | 'staff_stock_manager'
+  | 'staff_driver'
+  | 'staff_photographer'
+  | 'staff_security';
+
+export interface StaffProgress {
+  experience: number;
+  morale: number;
+  trainingLevel: number;
+}
 export type PlayerGender = 'male' | 'female';
 export type PlayerCharacterId = 'street' | 'mechanic' | 'executive';
 
@@ -233,6 +248,7 @@ export interface GameState {
   tools: string[];
   upgrades: string[];
   staff: string[];
+  staffProgress: Record<string, StaffProgress>;
   dailyEvent: DailyMarketEvent;
   offers: CustomerOffer[];
   transactions: TransactionRecord[];

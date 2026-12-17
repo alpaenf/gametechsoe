@@ -75,8 +75,13 @@ export class GameSession {
       this.inventory,
       this.bus,
     );
-    this.spareparts = new SparepartService(this.store, this.economy, this.bus);
     this.staff = new StaffService(this.store, this.economy, this.bus);
+    this.spareparts = new SparepartService(
+      this.store,
+      this.economy,
+      this.staff,
+      this.bus,
+    );
     this.workshop = new WorkshopService(
       this.store,
       this.economy,
@@ -134,6 +139,7 @@ export class GameSession {
       profit: number;
     };
   } {
+    this.staff.processWorkDay();
     const prevState = this.store.getState();
     const prevStat = prevState.dailyStats.find((d) => d.day === prevState.day) ?? {
       day: prevState.day,

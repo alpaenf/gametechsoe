@@ -1,8 +1,8 @@
 import type { SoundEngine } from '@/audio/SoundEngine';
 import type { GameSession } from '@/core/GameSession';
-import type { AppView } from '@/core/Types';
+import type { AppView, StaffId } from '@/core/Types';
 import { BUSINESS_UPGRADES } from '@/data/progression.config';
-import { STAFF_ROLES } from '@/systems/StaffService';
+import { STAFF_ROLES, TEAM_LOUNGE_COST } from '@/systems/StaffService';
 import { renderIcon } from '@/ui/icons';
 import { formatIDR } from '@/utils/format';
 
@@ -61,6 +61,11 @@ export function renderDashboardView(
               <span>${state.reputation.toFixed(2)} / 5.0</span>
             </div>
             <div class="kpi-note">Kategori terbuka: ${lvlCfg.unlockedCategories.join(', ').toUpperCase()}</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Gaji Tim / Hari</div>
+            <div class="kpi-val">${formatIDR(session.staff.getDailyPayroll())}</div>
+            <div class="kpi-note">${state.staff.length} karyawan aktif</div>
           </div>
         </div>
 
@@ -165,13 +170,16 @@ export function renderDashboardView(
               }).join('')}
             </div>
             <div class="group-heading" style="margin-top:18px;">
-              <span>Rekrut Tim Karyawan (Tanpa Batas Level)</span>
+              <span>Tim Karyawan</span>
+              <span class="panel-sub">Gaji dibayar saat hari ditutup</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:10px;">
               ${STAFF_ROLES.map((s) => {
                 const hired = state.staff.includes(s.id);
+                const progress = session.staff.getProgress(s.id);
                 const levelLocked = state.businessLevel < s.unlockLevel;
                 const canHire = state.balance >= s.hireCost;
+                const trainingCost = session.staff.getTrainingCost(s.id);
                 return `
                   <div class="upgrade-row">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -182,17 +190,30 @@ export function renderDashboardView(
                           : `<strong class="text-mid">${formatIDR(s.hireCost)}</strong>`
                       }
                     </div>
-                    <div class="panel-sub">${s.desc}</div>
+                    <div class="panel-sub">${s.role} · ${s.desc}</div>
                     ${
                       hired
-                        ? ''
+                        ? `
+                          <div class="panel-sub">Gaji ${formatIDR(s.dailyWage)}/hari · Morale ${progress.morale}% · Pengalaman ${progress.experience} hari · Pelatihan ${progress.trainingLevel}/3</div>
+                          <button type="button" class="btn btn-info" data-train-staff="${s.id}" ${trainingCost === null || state.balance < trainingCost ? 'disabled' : ''}>
+                            ${trainingCost === null ? 'Pelatihan Maksimal' : `Latih (${formatIDR(trainingCost)})`}
+                          </button>
+                        `
                         : `<button type="button" class="btn btn-info" data-hire-staff="${s.id}" ${levelLocked || !canHire ? 'disabled' : ''}>
-                            ${levelLocked ? `Butuh Level ${s.unlockLevel}` : canHire ? 'Rekrut Karyawan' : 'Saldo Tidak Cukup'}
+                            ${levelLocked ? `Butuh Level ${s.unlockLevel}` : canHire ? `Rekrut · Gaji ${formatIDR(s.dailyWage)}/hari` : 'Saldo Tidak Cukup'}
                           </button>`
                     }
                   </div>
                 `;
               }).join('')}
+            </div>
+            <div class="upgrade-row" style="margin-top:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>Ruang Istirahat Tim</strong>
+                ${state.upgrades.includes('team_lounge') ? '<span class="pill-tag text-high">Dimiliki</span>' : `<strong class="text-mid">${formatIDR(TEAM_LOUNGE_COST)}</strong>`}
+              </div>
+              <div class="panel-sub">Menjaga morale tetap stabil selama gaji harian dibayar. Tanpa fasilitas ini, morale turun 2 poin per hari.</div>
+              ${state.upgrades.includes('team_lounge') ? '' : `<button type="button" class="btn btn-info" id="buy-team-lounge" ${state.balance < TEAM_LOUNGE_COST ? 'disabled' : ''}>Beli Fasilitas</button>`}
             </div>
           </div>
         </div>
@@ -228,7 +249,7 @@ export function renderDashboardView(
 
   stage.querySelectorAll<HTMLButtonElement>('[data-hire-staff]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.hireStaff as 'staff_mechanic' | 'staff_sales';
+      const id = btn.dataset.hireStaff as StaffId;
       if (!id) return;
       if (session.staff.hireStaff(id)) {
         sfx.play('cash');
@@ -237,5 +258,27 @@ export function renderDashboardView(
         sfx.play('error');
       }
     });
+  });
+
+  stage.querySelectorAll<HTMLButtonElement>('[data-train-staff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.trainStaff as StaffId;
+      if (!id) return;
+      if (session.staff.trainStaff(id)) {
+        sfx.play('cash');
+        renderDashboardView(stage, session, sfx, onNavigate);
+      } else {
+        sfx.play('error');
+      }
+    });
+  });
+
+  stage.querySelector('#buy-team-lounge')?.addEventListener('click', () => {
+    if (session.staff.buyTeamLounge()) {
+      sfx.play('cash');
+      renderDashboardView(stage, session, sfx, onNavigate);
+    } else {
+      sfx.play('error');
+    }
   });
 }

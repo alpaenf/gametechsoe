@@ -963,6 +963,25 @@
   color: #fde68a;
 }
 
+.staff-work-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: min(82vw, 250px);
+  overflow: hidden;
+  padding: 5px 9px;
+  border: 1px solid rgba(245, 158, 11, 0.62);
+  border-radius: 8px;
+  background: rgba(11, 15, 25, 0.94);
+  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+
 /* 3D Overhead NPC Chat Cloud & Workshop Before/After Preview */
 .npc-speech-cloud {
   position: absolute;

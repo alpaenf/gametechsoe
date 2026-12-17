@@ -237,7 +237,7 @@ export class UIManager {
     });
 
     this.session.bus.on('state:changed', ({ reason }) => {
-      this.worldSceneOrNull?.syncWorldState(this.session.store.getState());
+      this.worldSceneOrNull?.syncWorldState(this.session.store.getState(), reason);
       if (this.inGame) {
         this.hud.refresh();
         this.smartphone.refresh();
@@ -1770,12 +1770,18 @@ export class UIManager {
             }
             this.renderActiveView();
           },
-          onRepairDone: () => {
-            if (this.workshopState.selectedVehicleId) {
-              const comp = this.workshopState.selectedComponent;
+          onRepairDone: (repair) => {
+            if (repair) {
+              const kind =
+                repair.component === 'paint'
+                  ? 'paint'
+                  : repair.component === 'clean'
+                    ? 'clean'
+                    : 'repair';
               this.worldScene.triggerWorkshopEffect(
-                this.workshopState.selectedVehicleId,
-                comp === 'paint' ? 'paint' : comp === 'clean' ? 'clean' : 'repair',
+                repair.vehicleId,
+                kind,
+                repair.component,
               );
               triggerHaptic('light');
             }

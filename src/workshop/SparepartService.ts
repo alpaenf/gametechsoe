@@ -2,6 +2,7 @@ import type { EventBus } from '@/core/EventBus';
 import type { GameStore } from '@/core/GameStore';
 import { SPAREPARTS_CATALOG, TOOL_UPGRADES } from '@/data/spareparts.config';
 import type { EconomyService } from '@/economy/EconomyService';
+import type { StaffService } from '@/systems/StaffService';
 
 /**
  * Manages sparepart stock purchases and permanent workshop tool upgrades.
@@ -9,11 +10,18 @@ import type { EconomyService } from '@/economy/EconomyService';
 export class SparepartService {
   private readonly store: GameStore;
   private readonly economy: EconomyService;
+  private readonly staff: StaffService;
   private readonly bus: EventBus;
 
-  constructor(store: GameStore, economy: EconomyService, bus: EventBus) {
+  constructor(
+    store: GameStore,
+    economy: EconomyService,
+    staff: StaffService,
+    bus: EventBus,
+  ) {
     this.store = store;
     this.economy = economy;
+    this.staff = staff;
     this.bus = bus;
   }
 
@@ -22,9 +30,9 @@ export class SparepartService {
   }
 
   getPriceMultiplier(): number {
-    return this.store.getState().dailyEvent.effect === 'parts_discount'
-      ? 0.85
-      : 1.0;
+    const marketMultiplier =
+      this.store.getState().dailyEvent.effect === 'parts_discount' ? 0.85 : 1.0;
+    return marketMultiplier * (1 - this.staff.getStockDiscount());
   }
 
   getEffectivePartPrice(basePrice: number): number {

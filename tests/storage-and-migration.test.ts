@@ -130,6 +130,7 @@ describe('Storage Validation, Legacy Migration & IndexedDB', () => {
       spareparts: { engine_part: 2 },
       tools: ['impact_kit'],
       upgrades: [],
+      staff: ['staff_mechanic', 'staff_sales'],
       offers: [],
       transactions: [{ day: 4, label: 'Beli Motor', amount: -17_000_000, type: 'purchase' }],
       dailyStats: [{ day: 4, revenue: 0, expenses: 17_000_000, profit: -17_000_000, balance: 82_500_000 }],
@@ -138,7 +139,7 @@ describe('Storage Validation, Legacy Migration & IndexedDB', () => {
 
     const migrated = validateAndMigrateSave(legacyPayload);
     expect(migrated).not.toBeNull();
-    expect(migrated?.schemaVersion).toBe(1);
+    expect(migrated?.schemaVersion).toBe(2);
     expect(migrated?.businessLevel).toBe(2); // inferred from moto ownership
     expect(migrated?.settings.quality).toBe('low');
     expect(migrated?.settings.sound).toBe(false);
@@ -149,12 +150,21 @@ describe('Storage Validation, Legacy Migration & IndexedDB', () => {
     });
     expect(migrated?.vehicles[0]?.cond.brakes).toBeDefined();
     expect(migrated?.vehicles[0]?.cond.chain).toBeDefined();
+    expect(migrated?.staffProgress.staff_mechanic).toEqual({
+      experience: 0,
+      morale: 100,
+      trainingLevel: 0,
+    });
   });
 
   it('validates and preserves editable player profiles', () => {
     const state = new GameSession().store.getState();
     const migrated = validateAndMigrateSave({
       ...state,
+      staff: ['staff_mechanic'],
+      staffProgress: {
+        staff_mechanic: { experience: 35, morale: 73, trainingLevel: 2 },
+      },
       playerProfile: {
         name: '  Rani  ',
         gender: 'female',
@@ -166,6 +176,11 @@ describe('Storage Validation, Legacy Migration & IndexedDB', () => {
       name: 'Rani',
       gender: 'female',
       character: 'mechanic',
+    });
+    expect(migrated?.staffProgress.staff_mechanic).toEqual({
+      experience: 35,
+      morale: 73,
+      trainingLevel: 2,
     });
   });
 

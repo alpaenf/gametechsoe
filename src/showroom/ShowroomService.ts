@@ -69,7 +69,8 @@ export class ShowroomService {
     const showroomVipChance = state.upgrades.includes('showroom_3') ? 0.12 : 0;
     const showroomVipWilling = state.upgrades.includes('showroom_3') ? 0.1 : 0;
     const repBoost = (state.reputation - 1.5) * 0.03;
-    const salesBonus = this.staff.getSalesOfferBonus();
+    const chanceBonus = this.staff.getOfferChanceBonus();
+    const willingnessBonus = this.staff.getOfferWillingnessBonus();
     const demandBonus =
       (state.dailyEvent.effect === 'car_demand' && vehicle.category === 'car') ||
       (state.dailyEvent.effect === 'moto_demand' && vehicle.category === 'moto') ||
@@ -105,7 +106,7 @@ export class ShowroomService {
         showroomVipChance +
         branchChance +
         repBoost +
-        salesBonus.chanceBoost +
+        chanceBonus +
         conditionPenalty,
       0.12,
       0.96,
@@ -122,7 +123,7 @@ export class ShowroomService {
             showroomVipWilling +
             branchWilling +
             repBoost +
-            salesBonus.willingnessBoost +
+            willingnessBonus +
             demandBonus +
             conditionPenalty)) /
           500_000,

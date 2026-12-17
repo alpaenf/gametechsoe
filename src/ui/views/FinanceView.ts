@@ -13,6 +13,17 @@ export function renderFinanceView(
     activeFilter === 'all'
       ? state.transactions
       : state.transactions.filter((tx) => tx.type === activeFilter);
+  const payrollTransactions = state.transactions.filter(
+    (tx) => tx.label.startsWith('Gaji Karyawan (') && tx.amount < 0,
+  );
+  const payrollPaidTotal = payrollTransactions.reduce(
+    (total, tx) => total - tx.amount,
+    0,
+  );
+  const latestPayrollDay = payrollTransactions.reduce<number | null>(
+    (latest, tx) => (latest === null || tx.day > latest ? tx.day : latest),
+    null,
+  );
 
   const filters: readonly { id: 'all' | TransactionType; label: string }[] = [
     { id: 'all', label: 'Semua' },
@@ -50,6 +61,25 @@ export function renderFinanceView(
           <div class="kpi-tile">
             <div class="kpi-label">Net Profit Penjualan</div>
             <div class="kpi-val ${state.totalProfit >= 0 ? 'text-high' : 'text-low'}">${formatIDR(state.totalProfit)}</div>
+          </div>
+        </div>
+
+        <div class="group-heading">
+          <span>Payroll Karyawan</span>
+          <span class="panel-sub">Gaji dibebankan saat menutup hari</span>
+        </div>
+        <div class="ledger-list" style="margin-bottom:18px;">
+          <div class="ledger-item">
+            <span>Estimasi gaji tim per hari</span>
+            <strong>${formatIDR(session.staff.getDailyPayroll())}</strong>
+          </div>
+          <div class="ledger-item">
+            <span>Total gaji yang sudah dibayar</span>
+            <strong>${formatIDR(payrollPaidTotal)}</strong>
+          </div>
+          <div class="ledger-item">
+            <span>Payroll terakhir</span>
+            <strong>${latestPayrollDay === null ? 'Belum ada' : `Hari ${latestPayrollDay}`}</strong>
           </div>
         </div>
 

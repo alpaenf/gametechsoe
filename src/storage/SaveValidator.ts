@@ -105,7 +105,7 @@ function normalizeTransactions(raw: unknown): TransactionRecord[] {
 
 /**
  * Validates and migrates saved payloads (including legacy localStorage HTML prototype saves)
- * into a clean schema-v1 GameState. Returns null if the data is corrupted.
+ * into the current GameState schema. Returns null if the data is corrupted.
  */
 export function validateAndMigrateSave(raw: unknown): GameState | null {
   if (!isRecord(raw)) return null;
@@ -169,6 +169,25 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
         spareparts[k] = Math.floor(qty);
       }
     }
+  }
+
+  const staff = Array.isArray(raw.staff)
+    ? raw.staff.filter((s): s is string => typeof s === 'string')
+    : [];
+  const rawStaffProgress = isRecord(raw.staffProgress) ? raw.staffProgress : {};
+  const staffProgress: GameState['staffProgress'] = {};
+  for (const staffId of staff) {
+    const rawProgress = rawStaffProgress[staffId];
+    const progress = isRecord(rawProgress) ? rawProgress : {};
+    staffProgress[staffId] = {
+      experience: clamp(Number(progress.experience) || 0, 0, 100),
+      morale: clamp(
+        Number.isFinite(Number(progress.morale)) ? Number(progress.morale) : 100,
+        0,
+        100,
+      ),
+      trainingLevel: clamp(Math.floor(Number(progress.trainingLevel) || 0), 0, 3),
+    };
   }
 
   const offers = Array.isArray(raw.offers)
@@ -283,9 +302,8 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
     upgrades: Array.isArray(raw.upgrades)
       ? raw.upgrades.filter((u): u is string => typeof u === 'string')
       : [],
-    staff: Array.isArray(raw.staff)
-      ? raw.staff.filter((s): s is string => typeof s === 'string')
-      : [],
+    staff,
+    staffProgress,
     dailyEvent: isRecord(raw.dailyEvent) && typeof raw.dailyEvent.headline === 'string'
       ? {
           headline: raw.dailyEvent.headline,
