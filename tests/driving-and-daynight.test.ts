@@ -47,6 +47,10 @@ describe('Driving Physics & Day-Night Cycle', () => {
     drive.enterVehicle(car, 0, 4.2, Math.PI / 2);
     expect(drive.activeVehicleId).toBe(car.id);
 
+    drive.setTouchControls({ throttle: -1, steer: 0 });
+    drive.step(0.05, world.staticColliders, world.worldBounds);
+    expect(drive.reversing).toBe(true);
+
     drive.setTouchControls({ throttle: 1, steer: 0.5 });
     for (let i = 0; i < 30; i++) {
       drive.step(0.05, world.staticColliders, world.worldBounds);
@@ -55,6 +59,10 @@ describe('Driving Physics & Day-Night Cycle', () => {
     expect(drive.speed).toBeGreaterThan(2.0);
     expect(drive.position.x).toBeGreaterThan(1.0);
     expect(drive.heading).not.toBe(Math.PI / 2);
+
+    drive.setTouchControls({ throttle: -1, steer: 0 });
+    drive.step(0.05, world.staticColliders, world.worldBounds);
+    expect(drive.braking).toBe(true);
 
     const exit = drive.exitVehicle();
     expect(drive.activeVehicleId).toBeNull();

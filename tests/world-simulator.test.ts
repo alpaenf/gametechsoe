@@ -19,6 +19,8 @@ describe('Walkable 3D Dealership World & Character Controller', () => {
     expect(world.showroomSpots.length).toBe(6);
     expect(world.marketSpots.length).toBe(8);
     expect(world.staticColliders.length).toBeGreaterThan(5);
+    expect(world.trafficSignals.length).toBe(8);
+    expect(world.animatedShutters.length).toBeGreaterThan(0);
     expect(world.showroomEmptyLotGroup.visible).toBe(true);
     expect(world.showroomBuiltBuildingGroup.visible).toBe(false);
   });

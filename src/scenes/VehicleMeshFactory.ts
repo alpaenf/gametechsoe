@@ -5,7 +5,17 @@ import type { SharedResourceRegistry } from './DisposalUtils';
 
 export type VehicleHotspotMap = Partial<Record<ComponentKey, THREE.Vector3>>;
 
+export interface VehicleLightRig {
+  headlights: THREE.MeshStandardMaterial;
+  brake: THREE.MeshStandardMaterial;
+  reverse: THREE.MeshStandardMaterial;
+  leftSignal: THREE.MeshStandardMaterial;
+  rightSignal: THREE.MeshStandardMaterial;
+}
+
 export interface VehiclePartsRig {
+  wheelMeshes: THREE.Group[];
+  lights: VehicleLightRig;
   leftDoorPivot: THREE.Group | null;
   rightDoorPivot: THREE.Group | null;
   rearLeftDoorPivot: THREE.Group | null;
@@ -66,8 +76,8 @@ interface CarBodySpec {
  */
 export class VehicleMeshFactory {
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
-  private readonly unitTire = new THREE.CylinderGeometry(1, 1, 1, 14);
-  private readonly unitRim = new THREE.CylinderGeometry(0.58, 0.58, 1.04, 8);
+  private readonly unitTire = new THREE.CylinderGeometry(1, 1, 1, 24);
+  private readonly unitRim = new THREE.CylinderGeometry(0.58, 0.58, 1.04, 12);
   private readonly unitWheelRing = new THREE.TorusGeometry(0.18, 0.028, 8, 16);
   private readonly unitDialDisc = new THREE.CylinderGeometry(1, 1, 1, 18);
   private readonly unitSmoke = new THREE.DodecahedronGeometry(0.16, 0);
@@ -177,6 +187,18 @@ export class VehicleMeshFactory {
     metalness: 0.5,
     flatShading: true,
   });
+  private readonly brakeDiscMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.55,
+    metalness: 0.75,
+    flatShading: true,
+  });
+  private readonly brakeCaliperMat = new THREE.MeshStandardMaterial({
+    color: 0xb91c1c,
+    roughness: 0.48,
+    metalness: 0.22,
+    flatShading: true,
+  });
   private readonly contactShadowMat = new THREE.MeshBasicMaterial({
     color: 0x020617,
     transparent: true,
@@ -217,6 +239,8 @@ export class VehicleMeshFactory {
         this.tireWornMat,
         this.rimGoodMat,
         this.rimWornMat,
+        this.brakeDiscMat,
+        this.brakeCaliperMat,
         this.contactShadowMat,
       ]),
     };
@@ -242,6 +266,21 @@ export class VehicleMeshFactory {
       metalness,
       flatShading: true,
     });
+    const makeLightMat = (color: number, emissiveIntensity: number) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity,
+        roughness: 0.24,
+        metalness: 0.12,
+      });
+    const lights: VehicleLightRig = {
+      headlights: makeLightMat(0xfef3c7, 0.08),
+      brake: makeLightMat(0xef4444, 0.08),
+      reverse: makeLightMat(0xe2e8f0, 0.04),
+      leftSignal: makeLightMat(0xf59e0b, 0.03),
+      rightSignal: makeLightMat(0xf59e0b, 0.03),
+    };
 
     const tireMat = v.cond.tires < 45 ? this.tireWornMat : this.tireGoodMat;
     const rimMat = v.cond.tires < 45 ? this.rimWornMat : this.rimGoodMat;
@@ -282,6 +321,7 @@ export class VehicleMeshFactory {
       rz = 0,
     ) => addBoxTo(root, w, h, d, mat, x, y, z, rx, ry, rz);
 
+    const wheelMeshes: THREE.Group[] = [];
     const addWheel = (
       x: number,
       y: number,
@@ -307,13 +347,48 @@ export class VehicleMeshFactory {
       hubCap.rotation.z = Math.PI / 2;
       wg.add(hubCap);
 
+      const outward = x >= 0 ? 1 : -1;
+      const sidewallRing = new THREE.Mesh(this.unitWheelRing, tireMat);
+      sidewallRing.scale.set(radius * 3.4, radius * 3.4, width * 0.32);
+      sidewallRing.rotation.y = Math.PI / 2;
+      sidewallRing.position.x = outward * width * 0.5;
+      wg.add(sidewallRing);
+
+      const brakeDisc = new THREE.Mesh(this.unitDialDisc, this.brakeDiscMat);
+      brakeDisc.scale.set(radius * 0.72, width * 0.12, radius * 0.72);
+      brakeDisc.rotation.z = Math.PI / 2;
+      brakeDisc.position.x = outward * width * 0.22;
+      wg.add(brakeDisc);
+      const caliper = new THREE.Mesh(this.unitBox, this.brakeCaliperMat);
+      caliper.scale.set(width * 0.2, radius * 0.38, radius * 0.25);
+      caliper.position.set(outward * width * 0.33, radius * 0.18, radius * 0.46);
+      wg.add(caliper);
+
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2;
+        const spoke = new THREE.Mesh(this.unitBox, rimMat);
+        spoke.scale.set(width * 0.9, radius * 0.58, radius * 0.11);
+        spoke.position.set(
+          outward * width * 0.31,
+          Math.sin(angle) * radius * 0.31,
+          Math.cos(angle) * radius * 0.31,
+        );
+        spoke.rotation.x = angle;
+        wg.add(spoke);
+      }
+
+      wg.userData.steerable = z > 0;
+      wg.userData.baseY = y;
       wg.position.set(x, y, z);
       root.add(wg);
+      wheelMeshes.push(wg);
       return wg;
     };
 
     const dentTilt = v.cond.body < 50 ? 0.08 : 0;
     const rig: VehiclePartsRig = {
+      wheelMeshes,
+      lights,
       leftDoorPivot: null,
       rightDoorPivot: null,
       rearLeftDoorPivot: null,
@@ -352,6 +427,62 @@ export class VehicleMeshFactory {
       hotspots = this.buildBus(v, addBoxTo, addWheel, root, rig, paintMat, dentTilt);
     } else {
       hotspots = this.buildTruck(v, addBoxTo, addWheel, root, rig, paintMat, dentTilt);
+    }
+
+    const vehicleShape =
+      v.category === 'car'
+        ? this.getCarBodySpec(v.type)
+        : v.category === 'moto'
+          ? { bodyW: 0.48, bodyLen: 1.7, lightY: 0.84 }
+          : v.category === 'bus'
+            ? {
+                bodyW: v.type === 'minibus' ? 1.98 : 2.26,
+                bodyLen: v.type === 'sleeper_bus' ? 6.4 : 5.8,
+                lightY: 0.84,
+              }
+            : {
+                bodyW: 2.14,
+                bodyLen: v.type === 'heavy_truck' ? 6.0 : 5.4,
+                lightY: 1.02,
+              };
+    const lightY = 'lightY' in vehicleShape ? vehicleShape.lightY : 0.76;
+    const frontZ = vehicleShape.bodyLen / 2 + 0.04;
+    const rearZ = -vehicleShape.bodyLen / 2 - 0.04;
+    const lampW = v.category === 'moto' ? 0.12 : 0.24;
+    const lampH = v.category === 'moto' ? 0.1 : 0.14;
+    const addLamp = (
+      name: string,
+      material: THREE.MeshStandardMaterial,
+      x: number,
+      y: number,
+      z: number,
+      w = lampW,
+    ) => {
+      const lamp = addBoxTo(root, w, lampH, 0.06, material, x, y, z);
+      lamp.name = name;
+    };
+    for (const side of [-1, 1]) {
+      addLamp('dynamic_headlight', lights.headlights, side * vehicleShape.bodyW * 0.3, lightY, frontZ);
+      addLamp('dynamic_brake_light', lights.brake, side * vehicleShape.bodyW * 0.3, lightY * 0.78, rearZ);
+    }
+    addLamp('dynamic_turn_left', lights.leftSignal, -vehicleShape.bodyW * 0.44, lightY * 0.86, frontZ + 0.015, 0.1);
+    addLamp('dynamic_turn_right', lights.rightSignal, vehicleShape.bodyW * 0.44, lightY * 0.86, frontZ + 0.015, 0.1);
+    addLamp('dynamic_turn_left', lights.leftSignal, -vehicleShape.bodyW * 0.44, lightY * 0.78, rearZ - 0.015, 0.1);
+    addLamp('dynamic_turn_right', lights.rightSignal, vehicleShape.bodyW * 0.44, lightY * 0.78, rearZ - 0.015, 0.1);
+    addLamp('dynamic_reverse_light', lights.reverse, 0, lightY * 0.78, rearZ - 0.02, 0.16);
+
+    if (v.cond.body < 68 || v.cond.paint < 42) {
+      const wearMat = new THREE.MeshStandardMaterial({
+        color: v.cond.body < 38 ? 0x704b32 : 0x64748b,
+        roughness: 0.98,
+        transparent: true,
+        opacity: clamp((68 - Math.min(v.cond.body, v.cond.paint)) / 90, 0.12, 0.52),
+        depthWrite: false,
+      });
+      for (const side of [-1, 1]) {
+        addBoxTo(root, 0.028, 0.075, 0.26, wearMat, side * (vehicleShape.bodyW / 2 + 0.018), 0.48, 0.62);
+        addBoxTo(root, 0.028, 0.05, 0.18, wearMat, side * (vehicleShape.bodyW / 2 + 0.018), 0.56, -0.58);
+      }
     }
 
     // Soft blob contact shadow for mobile performance

@@ -7,7 +7,10 @@ import {
   buildGarageAndShowroomEnvironments,
   SHOWROOM_EXTRA_SPOTS,
 } from '@/scenes/EnvironmentBuilder';
-import { VehicleMeshFactory } from '@/scenes/VehicleMeshFactory';
+import {
+  VehicleMeshFactory,
+  type VehiclePartsRig,
+} from '@/scenes/VehicleMeshFactory';
 import { generateMarketVehicle } from '@/vehicles/VehicleFactory';
 
 describe('3D Architecture, Disposal & Mobile Camera', () => {
@@ -24,6 +27,9 @@ describe('3D Architecture, Disposal & Mobile Camera', () => {
       expect(group.children.length).toBeGreaterThan(4);
       expect(group.userData.hotspots).toBeDefined();
       expect(group.getObjectByName('engine_smoke')).toBeDefined();
+      expect(group.getObjectByName('dynamic_headlight')).toBeDefined();
+      expect(group.getObjectByName('dynamic_reverse_light')).toBeDefined();
+      expect((group.userData.rig as VehiclePartsRig).wheelMeshes.length).toBeGreaterThanOrEqual(2);
 
       const { geometriesDisposed, materialsDisposed } = disposeObject3D(
         group,

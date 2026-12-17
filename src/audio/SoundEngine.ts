@@ -17,6 +17,9 @@ export class SoundEngine {
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
+  private roadNoiseSource: AudioBufferSourceNode | null = null;
+  private roadNoiseFilter: BiquadFilterNode | null = null;
+  private roadNoiseGain: GainNode | null = null;
   enabled = true;
 
   private ensureContext(): AudioContext | null {
@@ -60,6 +63,27 @@ export class SoundEngine {
       this.engineOsc = osc;
       this.engineFilter = filter;
       this.engineGain = gain;
+
+      const noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const noiseData = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < noiseData.length; i++) {
+        noiseData[i] = (Math.random() * 2 - 1) * 0.12;
+      }
+      const roadNoise = ctx.createBufferSource();
+      const roadFilter = ctx.createBiquadFilter();
+      const roadGain = ctx.createGain();
+      roadNoise.buffer = noiseBuffer;
+      roadNoise.loop = true;
+      roadFilter.type = 'lowpass';
+      roadFilter.frequency.value = 420;
+      roadGain.gain.value = 0.002;
+      roadNoise.connect(roadFilter);
+      roadFilter.connect(roadGain);
+      roadGain.connect(ctx.destination);
+      roadNoise.start();
+      this.roadNoiseSource = roadNoise;
+      this.roadNoiseFilter = roadFilter;
+      this.roadNoiseGain = roadGain;
     } catch {
       // Ignore audio errors
     }
@@ -78,6 +102,8 @@ export class SoundEngine {
     this.engineOsc.frequency.setTargetAtTime(52 + clamped * 96, now, 0.06);
     this.engineFilter.frequency.setTargetAtTime(240 + clamped * 520, now, 0.06);
     this.engineGain.gain.setTargetAtTime(0.025 + clamped * 0.035, now, 0.08);
+    this.roadNoiseFilter?.frequency.setTargetAtTime(320 + clamped * 900, now, 0.1);
+    this.roadNoiseGain?.gain.setTargetAtTime(0.002 + clamped * 0.014, now, 0.1);
   }
 
   stopEngineLoop(): void {
@@ -88,12 +114,19 @@ export class SoundEngine {
       }
       this.engineFilter?.disconnect();
       this.engineGain?.disconnect();
+      this.roadNoiseSource?.stop();
+      this.roadNoiseSource?.disconnect();
+      this.roadNoiseFilter?.disconnect();
+      this.roadNoiseGain?.disconnect();
     } catch {
       // Ignore already-stopped nodes
     }
     this.engineOsc = null;
     this.engineFilter = null;
     this.engineGain = null;
+    this.roadNoiseSource = null;
+    this.roadNoiseFilter = null;
+    this.roadNoiseGain = null;
   }
 
   play(type: SoundEffectType): void {

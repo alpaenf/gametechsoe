@@ -19,6 +19,8 @@ export class VehicleDriveController {
   heading = 0; // radians, 0 faces +Z
   speed = 0; // m/s
   currentSteer = 0; // -1..1 for animated steering wheel & bike lean
+  braking = false;
+  reversing = false;
   maxSpeed = 16;
 
   private throttleInput = 0;
@@ -65,6 +67,8 @@ export class VehicleDriveController {
     this.position.set(x, 0.04, z);
     this.heading = ry;
     this.speed = 0;
+    this.braking = false;
+    this.reversing = false;
 
     const engineFactor = 0.55 + (vehicle.cond.engine / 100) * 0.55;
     const tireFactor = 0.75 + (vehicle.cond.tires / 100) * 0.35;
@@ -99,6 +103,8 @@ export class VehicleDriveController {
     this.activeVehicleId = null;
     this.speed = 0;
     this.currentSteer = 0;
+    this.braking = false;
+    this.reversing = false;
     this.throttleInput = 0;
     this.steerInput = 0;
     return out;
@@ -129,6 +135,8 @@ export class VehicleDriveController {
 
     thr = clamp(thr, -1, 1);
     str = clamp(str, -1, 1);
+    this.braking = this.keys.has('Space') || (thr < -0.05 && this.speed > 0.5);
+    this.reversing = thr < -0.05 && this.speed <= 0.5;
     this.currentSteer += (str - this.currentSteer) * Math.min(1, dt * 10);
 
     if (thr > 0.05) {

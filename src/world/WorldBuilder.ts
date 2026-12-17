@@ -32,6 +32,13 @@ export interface WorldAnchor {
 
 export interface BuiltWorldHub {
   root: THREE.Group;
+  trafficSignals: {
+    red: THREE.MeshStandardMaterial;
+    amber: THREE.MeshStandardMaterial;
+    green: THREE.MeshStandardMaterial;
+    offset: number;
+  }[];
+  animatedShutters: THREE.Group[];
   showroomEmptyLotGroup: THREE.Group;
   showroomBuiltBuildingGroup: THREE.Group;
   showroomVipGroup: THREE.Group;
@@ -153,6 +160,7 @@ export const JUNKYARD_CAR_SPOTS: readonly WorldSpot[] = [
 export function buildCompactDealershipWorld(): BuiltWorldHub {
   const root = new THREE.Group();
   const staticColliders: AABB2D[] = [];
+  const animatedShutters: THREE.Group[] = [];
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
   const addBlock = (
@@ -169,6 +177,8 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     const m = new THREE.Mesh(unitBox, mat);
     m.scale.set(w, h, d);
     m.position.set(x, y, z);
+    m.receiveShadow = true;
+    m.castShadow = collider;
     parent.add(m);
     if (collider) {
       staticColliders.push({
@@ -185,6 +195,36 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a2f, roughness: 0.95 });
   const parkGrassMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 });
   const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+  const asphaltSize = 128;
+  const asphaltPixels = new Uint8Array(asphaltSize * asphaltSize * 4);
+  let asphaltSeed = 0x5eed1234;
+  for (let i = 0; i < asphaltSize * asphaltSize; i++) {
+    asphaltSeed = (Math.imul(asphaltSeed, 1664525) + 1013904223) >>> 0;
+    const grain = 164 + ((asphaltSeed >>> 24) % 45);
+    const offset = i * 4;
+    asphaltPixels[offset] = grain;
+    asphaltPixels[offset + 1] = grain;
+    asphaltPixels[offset + 2] = grain;
+    asphaltPixels[offset + 3] = 255;
+  }
+  const asphaltTexture = new THREE.DataTexture(
+    asphaltPixels,
+    asphaltSize,
+    asphaltSize,
+    THREE.RGBAFormat,
+  );
+  asphaltTexture.wrapS = THREE.RepeatWrapping;
+  asphaltTexture.wrapT = THREE.RepeatWrapping;
+  asphaltTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  asphaltTexture.magFilter = THREE.LinearFilter;
+  asphaltTexture.generateMipmaps = true;
+  asphaltTexture.colorSpace = THREE.SRGBColorSpace;
+  asphaltTexture.needsUpdate = true;
+  const roadSurfaceMat = new THREE.MeshStandardMaterial({
+    color: 0x2c333b,
+    map: asphaltTexture,
+    roughness: 0.96,
+  });
   const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
   const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.35 });
@@ -213,6 +253,9 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     opacity: 0.36,
   });
   const marbleMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3, metalness: 0.35 });
+  const roadPatchMat = new THREE.MeshStandardMaterial({ color: 0x303840, roughness: 0.98 });
+  const utilityMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.75, metalness: 0.35 });
+  const manholeMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82, metalness: 0.55 });
 
   // Emissive Lighting Materials driven by DayNightCycle
   const lampBulbMat = new THREE.MeshStandardMaterial({
@@ -307,6 +350,28 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 5.8, 0.04, 132, asphaltMat, -69.0, 0, -5.0); // West Ring Ave
   addBlock(root, 5.8, 0.04, 132, asphaltMat, 71.0, 0, -5.0); // East Ring Ave
 
+  const addRoadSurface = (width: number, depth: number, x: number, z: number) => {
+    const geometry = new THREE.PlaneGeometry(width, depth);
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (uv.getX(i) * width) / 5, (uv.getY(i) * depth) / 5);
+    }
+    uv.needsUpdate = true;
+    const surface = new THREE.Mesh(geometry, roadSurfaceMat);
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.set(x, 0.023, z);
+    surface.receiveShadow = true;
+    root.add(surface);
+  };
+  addRoadSurface(162, 6.2, 0, 4.2);
+  addRoadSurface(162, 6.0, 0, -26.0);
+  addRoadSurface(162, 6.0, 0, 27.5);
+  addRoadSurface(162, 6.2, 0, -56.0);
+  addRoadSurface(6.0, 138, -26.5, -5.0);
+  addRoadSurface(6.0, 138, 28.0, -5.0);
+  addRoadSurface(5.8, 132, -69.0, -5.0);
+  addRoadSurface(5.8, 132, 71.0, -5.0);
+
   const isAxisIntersection = (x: number, z: number) =>
     Math.abs(x - -26.5) < 3.6 ||
     Math.abs(x - 28.0) < 3.6 ||
@@ -316,6 +381,76 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     Math.abs(z - -26.0) < 3.8 ||
     Math.abs(z - 27.5) < 3.8 ||
     Math.abs(z - -56.0) < 3.8;
+
+  const horizontalRoads = [4.2, -26.0, 27.5, -56.0];
+  const verticalRoads = [-26.5, 28.0, -69.0, 71.0];
+  for (const z of horizontalRoads) {
+    for (let x = -78; x <= 78; x += 4.2) {
+      if (verticalRoads.some((axisX) => Math.abs(x - axisX) < 4.0)) continue;
+      addBlock(root, 4.15, 0.035, 0.08, whiteMat, x, 0.027, z - 2.7);
+      addBlock(root, 4.15, 0.035, 0.08, whiteMat, x, 0.027, z + 2.7);
+    }
+  }
+  for (const x of verticalRoads) {
+    for (let z = -68; z <= 56; z += 4.2) {
+      if (horizontalRoads.some((axisZ) => Math.abs(z - axisZ) < 4.0)) continue;
+      addBlock(root, 0.08, 0.035, 4.15, whiteMat, x - 2.7, 0.027, z);
+      addBlock(root, 0.08, 0.035, 4.15, whiteMat, x + 2.7, 0.027, z);
+    }
+  }
+  for (const x of [-26.5, 28.0]) {
+    for (const z of [4.2, -26.0]) {
+      for (const side of [-1, 1]) {
+        for (let i = -2; i <= 2; i++) {
+          addBlock(
+            root,
+            0.36,
+            0.04,
+            4.5,
+            whiteMat,
+            x + side * 4.2 + i * 0.66,
+            0.03,
+            z,
+          );
+          addBlock(
+            root,
+            4.5,
+            0.04,
+            0.36,
+            whiteMat,
+            x,
+            0.03,
+            z + side * 4.2 + i * 0.66,
+          );
+        }
+      }
+    }
+  }
+
+  const roadPatches: [number, number, number, number][] = [
+    [-55, 4.2, 2.4, 0.75],
+    [-8, -26.0, 1.8, 0.65],
+    [52, 27.5, 2.1, 0.8],
+    [42, -56.0, 2.6, 0.7],
+  ];
+  for (const [x, z, w, d] of roadPatches) {
+    addBlock(root, w, 0.018, d, roadPatchMat, x, 0.032, z + 1.4);
+  }
+  const manholeGeometry = new THREE.CylinderGeometry(0.42, 0.42, 0.035, 16);
+  const manholeSpots: [number, number][] = [
+    [-31.5, 4.2],
+    [33.0, -26.0],
+    [-64.0, 27.5],
+    [66.0, -56.0],
+  ];
+  for (const [x, z] of manholeSpots) {
+    const cover = new THREE.Mesh(manholeGeometry, manholeMat);
+    cover.position.set(x, 0.045, z);
+    root.add(cover);
+    for (let slot = -1; slot <= 1; slot++) {
+      addBlock(root, 0.42, 0.012, 0.035, darkTrimMat, x, 0.069, z + slot * 0.12);
+    }
+  }
 
   for (let x = -78; x <= 78; x += 5.0) {
     if (!isAxisIntersection(x, 1000)) {
@@ -347,6 +482,11 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, -22.2);
   addBlock(root, 44, 0.08, 1.4, sidewalkMat, 1.0, 0.02, 23.8);
   addBlock(root, 128, 0.08, 1.6, sidewalkMat, 1.0, 0.02, -59.8);
+  for (let x = -20; x <= 22; x += 3.5) {
+    for (const z of [0.35, 8.05, -22.2, 23.8]) {
+      addBlock(root, 0.035, 0.012, 1.32, concreteMat, x, 0.068, z);
+    }
+  }
 
   // === ZONE 1: DETAILED HD WORKSHOP / RESTORATION GARAGE (Solid Enclosed Walls + Car Entry Gates + Scissor Lifts) ===
   addBlock(root, 19.4, 0.08, 14.2, concreteMat, -12.5, 0.02, -8.0);
@@ -468,6 +608,11 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     } else {
       addBlock(root, 1.8, 0.09, 0.18, stripeMat, s.x, 0.06, s.z - 1.9);
     }
+  }
+  for (const s of MARKET_PARKING_SPOTS) {
+    addBlock(root, 0.08, 0.035, 5.2, whiteMat, s.x - 2.4, 0.055, s.z);
+    addBlock(root, 0.08, 0.035, 5.2, whiteMat, s.x + 2.4, 0.055, s.z);
+    addBlock(root, 4.8, 0.035, 0.08, stripeMat, s.x, 0.055, s.z - 2.6);
   }
 
   // Tier 1: Detailed Canopy Lot with Steel Columns, Plinths, & Vehicle Entry Ramp
@@ -621,7 +766,22 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     addBlock(root, 7.8, 0.45, 6.8, roofMatPicked, cx, 3.55, cz);
     addBlock(root, 6.0, 0.42, 5.0, roofMatPicked, cx, 3.98, cz);
     addBlock(root, 4.0, 0.35, 3.0, roofMatPicked, cx, 4.35, cz);
+    addBlock(root, 7.3, 0.12, 0.16, housePlinthMat, cx, 3.27, frontZ);
+    addBlock(root, 0.2, 3.1, 0.2, whiteMat, cx - 3.28, 1.7, frontZ);
+    addBlock(root, 0.2, 3.1, 0.2, whiteMat, cx + 3.28, 1.7, frontZ);
+    addBlock(root, 4.3, 0.12, 0.18, housePlinthMat, cx, 4.54, cz);
     addBlock(root, 0.72, 1.1, 0.72, wallAccentMat, cx + 1.9, 4.5, cz - dir * 1.1);
+    addBlock(root, 0.12, 1.5, 0.12, chromeMat, cx - 3.3, 0.75, frontZ + dir * 0.8);
+    addBlock(root, 0.12, 1.5, 0.12, chromeMat, cx + 3.3, 0.75, frontZ + dir * 0.8);
+    addBlock(root, 1.1, 0.12, 0.12, chromeMat, cx - 2.65, 0.95, frontZ + dir * 1.4);
+    addBlock(root, 1.1, 0.12, 0.12, chromeMat, cx + 2.65, 0.95, frontZ + dir * 1.4);
+    addBlock(root, 1.2, 0.52, 0.36, canopyMat, cx - 3.15, 0.26, frontZ + dir * 1.4);
+    addBlock(root, 1.2, 0.52, 0.36, canopyMat, cx + 3.15, 0.26, frontZ + dir * 1.4);
+    addBlock(root, 0.34, 0.6, 0.16, blueMat, cx + 4.1, 0.5, frontZ + dir * 1.2);
+    addBlock(root, 0.22, 0.28, 0.22, emeraldMat, cx - 1.8, 0.14, frontZ + dir * 1.7);
+    addBlock(root, 0.22, 0.28, 0.22, emeraldMat, cx + 1.8, 0.14, frontZ + dir * 1.7);
+    addBlock(root, 0.08, 2.7, 0.08, utilityMat, cx - 3.25, 1.45, cz - dir * 1.2);
+    addBlock(root, 0.52, 0.42, 0.34, utilityMat, cx - 3.55, 0.52, cz - dir * 1.2);
     // Covered Front Porch Canopy + Twin Porch Pillars + Porch Steps
     addBlock(root, 3.2, 0.16, 1.45, roofMatPicked, cx, 2.65, frontZ + dir * 0.7);
     addBlock(root, 0.18, 2.55, 0.18, whiteMat, cx - 1.35, 1.35, frontZ + dir * 1.25);
@@ -638,6 +798,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     addBlock(root, 0.85, 0.58, 0.38, whiteMat, cx + 3.55, 2.2, cz - dir * 1.6);
     addBlock(root, 1.6, 0.65, 0.65, canopyMat, cx - 2.4, 0.35, frontZ + dir * 0.65);
     addBlock(root, 1.6, 0.65, 0.65, canopyMat, cx + 2.4, 0.35, frontZ + dir * 0.65);
+    addBlock(root, 0.12, 2.2, 0.12, wallAccentMat, cx + 3.55, 1.1, cz - dir * 1.6);
   };
 
   addBlock(root, 5.2, 0.05, 8.2, sidewalkMat, 38.5, 0.01, -6.2);
@@ -712,6 +873,19 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 8.2, 0.28, 5.2, emeraldMat, -46.0, 3.62, -45.1);
   addFramedWindow(root, 2.8, 1.55, -47.6, 1.8, -43.28, false, true);
   addDetailedDoor(root, -44.2, -43.28, 1, true, true);
+  addBlock(root, 2.8, 0.12, 0.52, darkTrimMat, -47.5, 0.78, -44.3);
+  addBlock(root, 2.8, 0.1, 0.52, darkTrimMat, -47.5, 1.48, -44.3);
+  for (let shelf = 0; shelf < 4; shelf++) {
+    addBlock(root, 0.26, 0.38, 0.22, shelf % 2 === 0 ? redMat : emeraldMat, -48.45 + shelf * 0.62, 1.07, -44.24);
+  }
+  addBlock(root, 1.4, 0.9, 0.55, whiteMat, -43.5, 0.46, -44.6);
+  const storeShutter = new THREE.Group();
+  storeShutter.position.set(-47.6, 0.8, -43.05);
+  for (let slat = 0; slat < 8; slat++) {
+    addBlock(storeShutter, 2.56, 0.12, 0.08, utilityMat, 0, slat * 0.18, 0);
+  }
+  root.add(storeShutter);
+  animatedShutters.push(storeShutter);
   // Tall Roadside Price Pylon
   addBlock(root, 0.9, 5.2, 0.35, darkTrimMat, -36.5, 2.6, -34.0, true);
   addBlock(root, 0.75, 1.6, 0.38, warmWindowMat, -36.5, 4.1, -34.0);
@@ -864,9 +1038,31 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
       addDetailedDoor(root, cx, zFront, facingDir, true, true);
       for (let f = 1; f < floors; f++) {
         const wy = f * floorH + 1.55;
-        for (const wx of [cx - w * 0.28, cx, cx + w * 0.28]) {
-          addFramedWindow(root, Math.min(2.8, w * 0.22), 1.6, wx, wy, zFront, false, true);
+        for (const column of [-0.36, -0.18, 0, 0.18, 0.36]) {
+          addFramedWindow(
+            root,
+            Math.min(1.8, w * 0.14),
+            1.65,
+            cx + w * column,
+            wy,
+            zFront,
+            false,
+            true,
+          );
         }
+        addBlock(root, w - 0.5, 0.1, 0.12, accentMat, cx, f * floorH, zFront + facingDir * 0.1);
+        if (f % 2 === 0) {
+          const balconyY = f * floorH + 0.14;
+          const balconyZ = zFront + facingDir * 0.48;
+          addBlock(root, 3.1, 0.12, 0.9, concreteMat, cx, balconyY, balconyZ);
+          addBlock(root, 3.1, 0.08, 0.08, chromeMat, cx, balconyY + 0.48, zFront + facingDir * 0.9);
+          for (const side of [-1, 1]) {
+            addBlock(root, 0.08, 0.86, 0.82, chromeMat, cx + side * 1.5, balconyY + 0.42, balconyZ);
+          }
+        }
+      }
+      for (const sideX of [cx - w / 2 + 0.18, cx + w / 2 - 0.18]) {
+        addBlock(root, 0.2, totalH - 0.4, 0.18, accentMat, sideX, totalH / 2, zFront + facingDir * 0.1);
       }
       addBlock(root, Math.min(w - 1.2, 6.2), 0.12, 0.65, coolLedMat, cx, 3.45, zFront + facingDir * 0.28);
     } else {
@@ -874,9 +1070,22 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
       addBlock(root, 0.12, 2.5, 2.2, glassMat, xFront, 1.25, cz);
       for (let f = 1; f < floors; f++) {
         const wy = f * floorH + 1.55;
-        for (const wz of [cz - d * 0.28, cz, cz + d * 0.28]) {
-          addFramedWindow(root, Math.min(2.8, d * 0.22), 1.6, xFront, wy, wz, true, true);
+        for (const column of [-0.36, -0.18, 0, 0.18, 0.36]) {
+          addFramedWindow(
+            root,
+            Math.min(1.8, d * 0.14),
+            1.65,
+            xFront,
+            wy,
+            cz + d * column,
+            true,
+            true,
+          );
         }
+        addBlock(root, 0.12, 0.1, d - 0.5, accentMat, xFront + facingDir * 0.1, f * floorH, cz);
+      }
+      for (const sideZ of [cz - d / 2 + 0.18, cz + d / 2 - 0.18]) {
+        addBlock(root, 0.18, totalH - 0.4, 0.2, accentMat, xFront + facingDir * 0.1, totalH / 2, sideZ);
       }
       addBlock(root, 0.65, 0.12, Math.min(d - 1.2, 6.2), coolLedMat, xFront + facingDir * 0.28, 3.45, cz);
     }
@@ -905,12 +1114,31 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     [-22.2, 8.4], [23.6, 8.4], [-22.2, -22.2], [23.6, -22.2],
     [-22.2, -52.2], [23.6, -52.2], [66.5, 8.4], [-64.5, 8.4],
   ];
-  for (const [tx, tz] of trafficSpots) {
+  const trafficSignals: BuiltWorldHub['trafficSignals'] = [];
+  for (let i = 0; i < trafficSpots.length; i++) {
+    const [tx, tz] = trafficSpots[i]!;
+    const makeSignalMat = (color: number) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.06,
+        roughness: 0.32,
+      });
+    const signal = {
+      red: makeSignalMat(0xef4444),
+      amber: makeSignalMat(0xf59e0b),
+      green: makeSignalMat(0x22c55e),
+      offset: (i % 2) * 10,
+    };
+    trafficSignals.push(signal);
     addBlock(root, 0.22, 4.4, 0.22, darkTrimMat, tx, 2.2, tz, true);
     addBlock(root, 0.42, 1.15, 0.34, darkTrimMat, tx, 4.15, tz);
-    addBlock(root, 0.24, 0.24, 0.38, redMat, tx, 4.45, tz);
-    addBlock(root, 0.24, 0.24, 0.38, stripeMat, tx, 4.15, tz);
-    addBlock(root, 0.24, 0.24, 0.38, emeraldMat, tx, 3.85, tz);
+    addBlock(root, 0.24, 0.24, 0.38, signal.red, tx, 4.45, tz);
+    addBlock(root, 0.24, 0.24, 0.38, signal.amber, tx, 4.15, tz);
+    addBlock(root, 0.24, 0.24, 0.38, signal.green, tx, 3.85, tz);
+    addBlock(root, 0.42, 0.56, 0.12, darkTrimMat, tx + 0.58, 2.4, tz);
+    addBlock(root, 0.2, 0.28, 0.14, coolLedMat, tx + 0.58, 2.45, tz + 0.08);
+    addBlock(root, 0.85, 0.12, 0.12, chromeMat, tx - 0.52, 3.45, tz);
   }
   for (const bx of [-38.0, 42.0]) {
     addBlock(root, 4.4, 0.1, 2.2, concreteMat, bx, 0.04, 8.6);
@@ -920,18 +1148,64 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   }
 
   // Trees across Park, Suburbs & Downtown Boulevards
-  const addTree = (tx: number, tz: number) => {
-    addBlock(root, 0.48, 2.2, 0.48, trunkMat, tx, 1.1, tz, true);
-    addBlock(root, 2.3, 2.0, 2.3, canopyMat, tx, 2.9, tz);
-    addBlock(root, 1.6, 1.3, 1.6, canopyMat, tx, 4.2, tz);
+  const roundCanopyGeo = new THREE.IcosahedronGeometry(1, 0);
+  const narrowCanopyGeo = new THREE.ConeGeometry(1, 1, 7);
+  const addTree = (tx: number, tz: number, index: number) => {
+    const trunkH = 1.8 + (index % 3) * 0.25;
+    addBlock(root, 0.38, trunkH, 0.38, trunkMat, tx, trunkH / 2, tz, true);
+    const canopyGeo = index % 3 === 0 ? narrowCanopyGeo : roundCanopyGeo;
+    const lower = new THREE.Mesh(canopyGeo, canopyMat);
+    lower.scale.set(1.25 + (index % 2) * 0.18, 1.1, 1.2 + (index % 3) * 0.08);
+    lower.position.set(tx, trunkH + 0.55, tz);
+    lower.castShadow = true;
+    root.add(lower);
+    const crown = new THREE.Mesh(canopyGeo, canopyMat);
+    crown.scale.set(0.82, 0.85, 0.84);
+    crown.position.set(tx + (index % 2 ? 0.16 : -0.16), trunkH + 1.55, tz + 0.08);
+    crown.castShadow = true;
+    root.add(crown);
   };
   const treeCoords: [number, number][] = [
     [-16, -34], [-16, -45], [-8, -34], [10, -34], [18, -34], [18, -45],
     [33, -15], [47, -15], [61, -15], [33, 19], [49, 19], [62, 19],
     [5, 36], [20, 44], [-61, 36], [-34, -61], [34, -61], [-74, -40], [75, -40], [75, 40],
   ];
-  for (const [tx, tz] of treeCoords) {
-    addTree(tx, tz);
+  for (let i = 0; i < treeCoords.length; i++) {
+    const [tx, tz] = treeCoords[i]!;
+    addTree(tx, tz, i);
+  }
+
+  const powerPoleCoords: [number, number][] = [[31, -15], [31, 20], [64, -15], [64, 20]];
+  const cableGeometry = new THREE.CylinderGeometry(0.018, 0.018, 1, 5);
+  const addPowerWire = (start: THREE.Vector3, end: THREE.Vector3) => {
+    const direction = end.clone().sub(start);
+    const wire = new THREE.Mesh(cableGeometry, darkTrimMat);
+    wire.position.copy(start).add(end).multiplyScalar(0.5);
+    wire.scale.y = direction.length();
+    wire.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    root.add(wire);
+  };
+  for (const [px, pz] of powerPoleCoords) {
+    addBlock(root, 0.2, 6.2, 0.2, trunkMat, px, 3.1, pz, true);
+    addBlock(root, 1.5, 0.14, 0.14, utilityMat, px, 5.9, pz);
+    for (const side of [-1, 1]) {
+      addBlock(root, 0.12, 0.32, 0.12, chromeMat, px + side * 0.5, 5.65, pz);
+    }
+  }
+  addPowerWire(new THREE.Vector3(31, 5.9, -15), new THREE.Vector3(31, 5.9, 20));
+  addPowerWire(new THREE.Vector3(64, 5.9, -15), new THREE.Vector3(64, 5.9, 20));
+  addPowerWire(new THREE.Vector3(31, 5.9, -15), new THREE.Vector3(64, 5.9, -15));
+  addPowerWire(new THREE.Vector3(31, 5.9, 20), new THREE.Vector3(64, 5.9, 20));
+
+  const coneGeo = new THREE.ConeGeometry(0.2, 0.62, 6);
+  for (let i = 0; i < 5; i++) {
+    const cone = new THREE.Mesh(coneGeo, stripeMat);
+    cone.position.set(34 + i * 1.1, 0.31, 56.1);
+    root.add(cone);
+  }
+  addBlock(root, 6.2, 0.7, 0.16, redMat, 36.2, 0.36, 56.1);
+  for (let i = 0; i < 5; i++) {
+    addBlock(root, 0.65, 0.08, 0.18, whiteMat, 33.8 + i * 1.1, 0.38, 56.0);
   }
 
   // Street lamps & night emissive fixtures
@@ -1065,6 +1339,8 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     showroomEmptyLotGroup,
     showroomBuiltBuildingGroup,
     showroomVipGroup,
+    trafficSignals,
+    animatedShutters,
     motoDealerEmptyGroup,
     motoDealerBuiltGroup,
     truckDealerEmptyGroup,

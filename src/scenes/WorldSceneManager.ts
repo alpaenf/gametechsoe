@@ -413,6 +413,16 @@ export class WorldSceneManager {
     } else {
       this.renderer.setPixelRatio(Math.min(dpr, 2));
     }
+    const enableShadows = preset === 'high';
+    this.renderer.shadowMap.enabled = enableShadows;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.sunLight.castShadow = enableShadows;
+    this.sunLight.shadow.mapSize.set(enableShadows ? 1024 : 512, enableShadows ? 1024 : 512);
+    this.sunLight.shadow.camera.left = -100;
+    this.sunLight.shadow.camera.right = 100;
+    this.sunLight.shadow.camera.top = 90;
+    this.sunLight.shadow.camera.bottom = -90;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
   }
 
   setExploreMode(enabled: boolean): void {
@@ -2064,8 +2074,14 @@ export class WorldSceneManager {
   private stepAmbientLife(dt: number, elapsed: number): void {
     const actorX = this.isDriving() ? this.drive.position.x : this.player.position.x;
     const actorZ = this.isDriving() ? this.drive.position.z : this.player.position.z;
+    const isNight = this.dayNight.getSnapshot().isNight;
 
     for (const car of this.ambientCars) {
+      const rig = car.mesh.userData.rig as VehiclePartsRig | undefined;
+      if (rig) {
+        rig.lights.headlights.emissiveIntensity = isNight ? 1.35 : 0.04;
+        rig.lights.brake.emissiveIntensity = 0.04;
+      }
       const nextIdx = (car.segIdx + 1) % car.waypoints.length;
       const target = car.waypoints[nextIdx]!;
       const dx = target.x - car.mesh.position.x;
@@ -2076,7 +2092,10 @@ export class WorldSceneManager {
         actorX - car.mesh.position.x,
         actorZ - car.mesh.position.z,
       );
-      if (playerDist < 4.8) continue;
+      if (playerDist < 4.8) {
+        if (rig) rig.lights.brake.emissiveIntensity = 1.25;
+        continue;
+      }
 
       if (dist <= 0.4) {
         car.segIdx = nextIdx;
@@ -2110,7 +2129,10 @@ export class WorldSceneManager {
           }
         }
       }
-      if (blockedAhead) continue;
+      if (blockedAhead) {
+        if (rig) rig.lights.brake.emissiveIntensity = 1.25;
+        continue;
+      }
 
       const step = Math.min(dist, car.speed * dt);
       car.mesh.position.x += dirX * step;
@@ -2188,6 +2210,35 @@ export class WorldSceneManager {
       a.rig.root.rotation.y = Math.atan2(yawDx, yawDz);
       animateAnimal(a.rig, 0.85, elapsed);
     }
+  }
+
+  private stepTrafficSignals(elapsed: number): void {
+    for (const signal of this.world.trafficSignals) {
+      const phase = (elapsed + signal.offset) % 24;
+      const active = phase < 10 ? 'red' : phase < 20 ? 'green' : 'amber';
+      signal.red.emissiveIntensity = active === 'red' ? 1.2 : 0.04;
+      signal.amber.emissiveIntensity = active === 'amber' ? 1.2 : 0.04;
+      signal.green.emissiveIntensity = active === 'green' ? 1.2 : 0.04;
+    }
+    for (let i = 0; i < this.world.animatedShutters.length; i++) {
+      const openness = (Math.sin(elapsed * 0.3 + i * 2.4) + 1) * 0.5;
+      this.world.animatedShutters[i]!.position.y = 0.8 + openness * 1.45;
+    }
+  }
+
+  private updateVehicleLights(
+    rig: VehiclePartsRig,
+    isNight: boolean,
+    elapsed: number,
+  ): void {
+    rig.lights.headlights.emissiveIntensity = isNight ? 1.5 : 0.04;
+    rig.lights.brake.emissiveIntensity = this.drive.braking ? 1.6 : 0.04;
+    rig.lights.reverse.emissiveIntensity = this.drive.reversing ? 1.25 : 0.03;
+    const blinking = Math.sin(elapsed * 9) > 0 ? 1.4 : 0.03;
+    rig.lights.leftSignal.emissiveIntensity =
+      this.drive.currentSteer > 0.42 ? blinking : 0.03;
+    rig.lights.rightSignal.emissiveIntensity =
+      this.drive.currentSteer < -0.42 ? blinking : 0.03;
   }
 
   private stepVehicleArticulation(dt: number): void {
@@ -2287,6 +2338,7 @@ export class WorldSceneManager {
 
       this.stepParticles(dt);
       this.stepVehicleArticulation(dt);
+      this.stepTrafficSignals(elapsed);
       this.stepAmbientLife(dt, elapsed);
 
       // Animate hydraulic workshop service lifts
@@ -2475,14 +2527,20 @@ export class WorldSceneManager {
           );
           if (mesh) {
             mesh.position.copy(this.drive.position);
+            mesh.position.y += Math.sin(elapsed * 18) * speedRatio * 0.018;
             mesh.rotation.y = this.drive.heading;
-            for (const child of mesh.children) {
-              if (child.name === 'wheel_mesh') {
-                child.rotation.x += this.drive.speed * dt * 2.4;
+            for (const wheel of rig?.wheelMeshes ?? []) {
+              wheel.rotation.x += this.drive.speed * dt * 2.4;
+              wheel.position.y =
+                (wheel.userData.baseY as number) +
+                Math.sin(elapsed * 18 + wheel.position.z * 2) * speedRatio * 0.018;
+              if (wheel.userData.steerable) {
+                wheel.rotation.y = this.drive.currentSteer * 0.3;
               }
             }
           }
           if (rig) {
+            this.updateVehicleLights(rig, snap.isNight, elapsed);
             if (rig.speedNeedlePivot) {
               rig.speedNeedlePivot.rotation.z = -1.9 + speedRatio * 3.8;
             }
