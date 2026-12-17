@@ -211,6 +211,21 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
       typeof raw.showroomName === 'string' && raw.showroomName.trim().length > 0
         ? raw.showroomName.trim().slice(0, 28)
         : base.showroomName,
+    playerProfile: (() => {
+      const rawProfile = isRecord(raw.playerProfile) ? raw.playerProfile : {};
+      const name =
+        typeof rawProfile.name === 'string'
+          ? rawProfile.name.trim().slice(0, 20)
+          : '';
+      return {
+        name: name || base.playerProfile.name,
+        gender: rawProfile.gender === 'female' ? 'female' : 'male',
+        character:
+          rawProfile.character === 'mechanic' || rawProfile.character === 'executive'
+            ? rawProfile.character
+            : 'street',
+      };
+    })(),
     day: Math.floor(day),
     balance,
     totalProfit: Number(raw.totalProfit) || 0,

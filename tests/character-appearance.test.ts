@@ -4,6 +4,7 @@ import {
   createCharacterRig,
   resolveNpcAppearance,
 } from '@/world/CharacterMesh';
+import { PlayerController } from '@/world/PlayerController';
 
 describe('Detailed NPC Gender, Age, Clothing & Accessories', () => {
   it('applies distinct age scaling, facial/hair groups, and clothing details', () => {
@@ -33,6 +34,18 @@ describe('Detailed NPC Gender, Age, Clothing & Accessories', () => {
 
     animateCharacterWalk(youngFemale, 1.0, 0.35);
     expect(youngFemale.leftLeg.rotation.x).not.toBe(0);
+  });
+
+  it('applies the selected player gender and character preset to the 3D rig', () => {
+    const player = new PlayerController();
+    const firstRig = player.rig;
+
+    player.setProfile({ name: 'Dewi', gender: 'female', character: 'mechanic' });
+
+    expect(player.rig).not.toBe(firstRig);
+    expect(player.rig.root.visible).toBe(true);
+    expect(player.rig.head.children.length).toBeGreaterThan(8);
+    player.dispose();
   });
 
   it('resolves named sellers, homeowners, and buyers to distinct profiles', () => {

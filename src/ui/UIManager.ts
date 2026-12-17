@@ -1,6 +1,13 @@
 import type { SoundEngine } from '@/audio/SoundEngine';
 import type { GameSession } from '@/core/GameSession';
-import type { AppView, PaintFinish, TransactionType, Vehicle } from '@/core/Types';
+import type {
+  AppView,
+  PaintFinish,
+  PlayerCharacterId,
+  PlayerGender,
+  TransactionType,
+  Vehicle,
+} from '@/core/Types';
 import { PAINT_SWATCHES } from '@/data/paints.config';
 import { BUSINESS_UPGRADES } from '@/data/progression.config';
 import { calcOverallCondition } from '@/economy/ValuationService';
@@ -29,6 +36,7 @@ import { ModalManager } from '@/ui/components/ModalManager';
 import { SmartphoneDrawer } from '@/ui/components/SmartphoneDrawer';
 import { ToastManager } from '@/ui/components/ToastManager';
 import { TopHud } from '@/ui/components/TopHud';
+import { PLAYER_CHARACTERS, renderPlayerPortrait } from '@/ui/components/PlayerProfileVisuals';
 import { VirtualJoystick } from '@/ui/components/VirtualJoystick';
 import { renderIcon } from '@/ui/icons';
 import { openAuctionModal } from '@/ui/views/AuctionModal';
@@ -179,6 +187,7 @@ export class UIManager {
         void this.flushAutoSave().then(() => this.showMainMenu());
       },
       onOpenSettings: () => this.openSettings(),
+      onOpenProfile: () => this.openPlayerProfile(),
       onShowIosFullscreenGuide: () => this.openIosFullscreenModal(),
       onNextDay: () => {
         this.exitDrivingCleanly();
@@ -1816,6 +1825,116 @@ export class UIManager {
         },
       );
     }
+  }
+
+  private openPlayerProfile(): void {
+    const current = this.session.store.getState().playerProfile;
+    let gender: PlayerGender = current.gender;
+    let character: PlayerCharacterId = current.character;
+    const characterChoices = PLAYER_CHARACTERS.map((option) => `
+      <button type="button" class="profile-character-option${option.id === character ? ' selected' : ''}" data-player-character="${option.id}" aria-pressed="${option.id === character}">
+        <span class="profile-option-avatar">${renderPlayerPortrait(gender, option.id)}</span>
+        <span><strong>${option.name}</strong><small>${option.description}</small></span>
+      </button>
+    `).join('');
+
+    const card = this.modal.open(`
+      <div class="modal-header">
+        <div><span class="profile-eyebrow">IDENTITAS PEMAIN</span><h2 class="modal-title" id="player-profile-title">Profil Karakter</h2></div>
+        <button type="button" class="modal-close" id="profile-close" aria-label="Tutup profil">×</button>
+      </div>
+      <p class="panel-sub">Atur nama dan tampilan karakter yang menemani perjalananmu.</p>
+      <label class="profile-field" for="player-profile-name">Nama pemain
+        <input class="input-control" id="player-profile-name" type="text" maxlength="20" autocomplete="nickname" value="" aria-describedby="profile-feedback">
+      </label>
+      <fieldset class="profile-fieldset">
+        <legend>Gender karakter</legend>
+        <div class="profile-gender-options">
+          <button type="button" class="profile-gender-option${gender === 'male' ? ' selected' : ''}" data-player-gender="male" aria-pressed="${gender === 'male'}">Pria</button>
+          <button type="button" class="profile-gender-option${gender === 'female' ? ' selected' : ''}" data-player-gender="female" aria-pressed="${gender === 'female'}">Wanita</button>
+        </div>
+      </fieldset>
+      <fieldset class="profile-fieldset">
+        <legend>Pilih karakter</legend>
+        <div class="profile-character-list">${characterChoices}</div>
+      </fieldset>
+      <div class="profile-preview-row"><span id="profile-preview-avatar">${renderPlayerPortrait(gender, character)}</span><span><small>Pratinjau karakter</small><strong id="profile-preview-name"></strong></span></div>
+      <div class="profile-level-summary"><span><small>PROGRES USAHA</small><strong>Lv. ${this.session.store.getState().businessLevel} · Reputasi ${this.session.store.getState().reputation.toFixed(1)}</strong></span><button type="button" class="profile-level-link" id="profile-open-level">Lihat progres</button></div>
+      <p class="profile-feedback" id="profile-feedback" role="status" aria-live="polite"></p>
+      <div class="profile-actions"><button type="button" class="btn" id="profile-cancel">Batal</button><button type="button" class="btn btn-primary" id="profile-save">Simpan</button></div>
+    `);
+    card.classList.add('player-profile-card');
+    card.setAttribute('aria-labelledby', 'player-profile-title');
+
+    const nameInput = card.querySelector<HTMLInputElement>('#player-profile-name');
+    const previewName = card.querySelector<HTMLElement>('#profile-preview-name');
+    const previewAvatar = card.querySelector<HTMLElement>('#profile-preview-avatar');
+    const feedback = card.querySelector<HTMLElement>('#profile-feedback');
+    if (nameInput) nameInput.value = current.name;
+    if (previewName) previewName.textContent = current.name;
+
+    const syncPreview = () => {
+      if (previewAvatar) previewAvatar.innerHTML = renderPlayerPortrait(gender, character);
+      card.querySelectorAll<HTMLButtonElement>('[data-player-gender]').forEach((button) => {
+        const selected = button.dataset.playerGender === gender;
+        button.classList.toggle('selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      card.querySelectorAll<HTMLButtonElement>('[data-player-character]').forEach((button) => {
+        const selected = button.dataset.playerCharacter === character;
+        button.classList.toggle('selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+        const avatar = button.querySelector<HTMLElement>('.profile-option-avatar');
+        const option = button.dataset.playerCharacter;
+        if (
+          avatar &&
+          (option === 'street' || option === 'mechanic' || option === 'executive')
+        ) {
+          avatar.innerHTML = renderPlayerPortrait(gender, option);
+        }
+      });
+    };
+
+    card.querySelectorAll<HTMLButtonElement>('[data-player-gender]').forEach((button) => {
+      button.addEventListener('click', () => {
+        gender = button.dataset.playerGender === 'female' ? 'female' : 'male';
+        syncPreview();
+      });
+    });
+    card.querySelectorAll<HTMLButtonElement>('[data-player-character]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const selected = button.dataset.playerCharacter;
+        if (selected === 'street' || selected === 'mechanic' || selected === 'executive') {
+          character = selected;
+          syncPreview();
+        }
+      });
+    });
+    nameInput?.addEventListener('input', () => {
+      if (previewName) previewName.textContent = nameInput.value.trim() || 'Pemain';
+      if (feedback) feedback.textContent = '';
+    });
+
+    const close = () => this.modal.close();
+    card.querySelector('#profile-close')?.addEventListener('click', close);
+    card.querySelector('#profile-cancel')?.addEventListener('click', close);
+    card.querySelector('#profile-open-level')?.addEventListener('click', () => {
+      this.modal.close();
+      this.navigate('dashboard');
+    });
+    card.querySelector('#profile-save')?.addEventListener('click', () => {
+      const name = nameInput?.value.trim().slice(0, 20) ?? '';
+      if (!name) {
+        if (feedback) feedback.textContent = 'Isi nama pemain sebelum menyimpan.';
+        nameInput?.focus();
+        return;
+      }
+      this.session.store.update((draft) => {
+        draft.playerProfile = { name, gender, character };
+      }, 'profile:updated');
+      this.modal.close();
+    });
+    nameInput?.focus();
   }
 
   private openSettings(): void {

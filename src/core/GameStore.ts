@@ -10,6 +10,11 @@ export function createBaseState(showroomName = DEFAULT_SHOWROOM_NAME): GameState
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     showroomName: cleanName,
+    playerProfile: {
+      name: 'Pemain',
+      gender: 'male',
+      character: 'street',
+    },
     day: 1,
     balance: STARTING_CAPITAL_IDR,
     totalProfit: 0,

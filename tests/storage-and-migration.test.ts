@@ -142,8 +142,31 @@ describe('Storage Validation, Legacy Migration & IndexedDB', () => {
     expect(migrated?.businessLevel).toBe(2); // inferred from moto ownership
     expect(migrated?.settings.quality).toBe('low');
     expect(migrated?.settings.sound).toBe(false);
+    expect(migrated?.playerProfile).toEqual({
+      name: 'Pemain',
+      gender: 'male',
+      character: 'street',
+    });
     expect(migrated?.vehicles[0]?.cond.brakes).toBeDefined();
     expect(migrated?.vehicles[0]?.cond.chain).toBeDefined();
+  });
+
+  it('validates and preserves editable player profiles', () => {
+    const state = new GameSession().store.getState();
+    const migrated = validateAndMigrateSave({
+      ...state,
+      playerProfile: {
+        name: '  Rani  ',
+        gender: 'female',
+        character: 'mechanic',
+      },
+    });
+
+    expect(migrated?.playerProfile).toEqual({
+      name: 'Rani',
+      gender: 'female',
+      character: 'mechanic',
+    });
   });
 
   it('saves, loads, lists, queries transactions, and falls back to backup on primary corruption', async () => {

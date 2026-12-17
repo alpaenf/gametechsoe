@@ -1054,6 +1054,7 @@ export class WorldSceneManager {
   private lastShowroomKey = '';
 
   syncWorldState(state: GameState): void {
+    this.player.setProfile(state.playerProfile);
     const showroomBuilt = state.upgrades.includes('showroom_2');
     const showroomVip = state.upgrades.includes('showroom_3');
     const motoBuilt = state.upgrades.includes('dealer_moto');

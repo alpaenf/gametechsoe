@@ -7,6 +7,7 @@ import {
   toggleBrowserFullscreen,
 } from '@/mobile/DisplayAndInstallService';
 import { renderIcon } from '@/ui/icons';
+import { renderPlayerPortrait } from '@/ui/components/PlayerProfileVisuals';
 import { formatIDR } from '@/utils/format';
 import type { DayTimeSnapshot } from '@/world/DayNightCycle';
 
@@ -16,6 +17,7 @@ export interface TopHudCallbacks {
   onOpenSettings: () => void;
   onNextDay: () => void;
   onShowIosFullscreenGuide?: () => void;
+  onOpenProfile: () => void;
 }
 
 export class TopHud {
@@ -45,7 +47,10 @@ export class TopHud {
     this.el.id = 'top-hud';
     this.el.innerHTML = `
       <div class="hud-group">
-        <button type="button" class="hud-brand" id="hud-menu-btn" title="Menu Utama">AUTO EMPIRE</button>
+        <button type="button" class="hud-brand" id="hud-menu-btn" title="Menu Utama">AUTO</button>
+        <button type="button" class="hud-player-profile" id="hud-profile-btn" aria-label="Buka profil pemain">
+          <span class="hud-player-avatar" id="hud-player-avatar"></span>
+        </button>
         <span class="hud-stat money" id="hud-balance"></span>
         <span class="hud-stat rep" id="hud-rep"></span>
         <span class="hud-stat day" id="hud-day"></span>
@@ -64,8 +69,15 @@ export class TopHud {
         }
         <button type="button" class="btn" id="hud-sound-btn" aria-label="Suara">${renderIcon('soundOn', 16)}</button>
         <button type="button" class="btn" id="hud-settings-btn" aria-label="Pengaturan">${renderIcon('settings', 16)}</button>
+
       </div>
     `;
+
+    this.el.querySelector('#hud-profile-btn')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.callbacks.onOpenProfile();
+    });
+
 
     this.el.querySelector('#hud-menu-btn')?.addEventListener('click', () => {
       this.sfx.play('click');
@@ -150,10 +162,22 @@ export class TopHud {
     const balEl = this.el.querySelector('#hud-balance');
     const repEl = this.el.querySelector('#hud-rep');
     const sndEl = this.el.querySelector('#hud-sound-btn');
+    const profileBtn = this.el.querySelector<HTMLButtonElement>('#hud-profile-btn');
+    const profileAvatar = this.el.querySelector<HTMLElement>('#hud-player-avatar');
 
+    if (profileBtn) {
+      profileBtn.setAttribute('aria-label', `Buka profil pemain ${state.playerProfile.name}`);
+      profileBtn.title = `Profil ${state.playerProfile.name}`;
+    }
+    if (profileAvatar) {
+      profileAvatar.innerHTML = renderPlayerPortrait(
+        state.playerProfile.gender,
+        state.playerProfile.character,
+      );
+    }
     if (balEl) balEl.textContent = formatIDR(state.balance);
     if (repEl) {
-      repEl.innerHTML = `${renderIcon('star', 13)}<span>Lv.${state.businessLevel} · ${state.reputation.toFixed(1)}</span>`;
+      repEl.innerHTML = `${renderIcon('star', 13)}<span>Reputasi · ${state.reputation.toFixed(1)}</span>`;
     }
     this.updateTime(this.lastTimeSnap);
     if (sndEl) {

@@ -84,6 +84,14 @@ export interface Vehicle {
 }
 
 export type BusinessLevelId = 1 | 2 | 3 | 4 | 5;
+export type PlayerGender = 'male' | 'female';
+export type PlayerCharacterId = 'street' | 'mechanic' | 'executive';
+
+export interface PlayerProfile {
+  name: string;
+  gender: PlayerGender;
+  character: PlayerCharacterId;
+}
 
 export interface CustomerOffer {
   id: string;
@@ -206,6 +214,7 @@ export interface JunkyardListing {
 export interface GameState {
   schemaVersion: number;
   showroomName: string;
+  playerProfile: PlayerProfile;
   day: number;
   balance: number;
   totalProfit: number;

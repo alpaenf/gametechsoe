@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PlayerProfile } from '@/core/Types';
 import { clamp } from '@/utils/format';
 import {
   animateCharacterWalk,
@@ -58,7 +59,8 @@ export function resolveCircleCollisions(
  * Controls player movement in the 3D hub using joystick vector + WASD keyboard fallback.
  */
 export class PlayerController {
-  readonly rig: CharacterRig;
+  rig: CharacterRig;
+  private profileKey = '';
   readonly position = new THREE.Vector3(-8.5, 0, -0.5);
   facingYaw = Math.PI;
   private moveInputX = 0;
@@ -106,6 +108,62 @@ export class PlayerController {
       window.addEventListener('blur', this.onBlurBound);
       document.addEventListener('visibilitychange', this.onVisibilityBound);
     }
+  }
+
+  setProfile(profile: PlayerProfile): void {
+    const key = `${profile.gender}:${profile.character}`;
+    if (key === this.profileKey) return;
+    this.profileKey = key;
+
+    const appearance = {
+      gender: profile.gender,
+      ageGroup: 'young' as const,
+      skinColor: 0xf1c27d,
+      pantsColor: 0x1e293b,
+      hairStyle: profile.gender === 'female' ? 'ponytail' as const : 'pompadour' as const,
+      hatColor: null,
+      ...(profile.character === 'mechanic'
+        ? {
+            shirtColor: 0x2563eb,
+            clothing: 'mechanic_overall' as const,
+            hairColor: 0x1f1612,
+            accessory: 'wrench' as const,
+          }
+        : profile.character === 'executive'
+          ? {
+              shirtColor: 0x0f172a,
+              clothing: 'suit' as const,
+              tieColor: 0xf59e0b,
+              accessory: 'briefcase' as const,
+            }
+          : {
+              shirtColor: 0xf59e0b,
+              clothing: 'jacket' as const,
+              glasses: true,
+              accessory: 'watch' as const,
+            }),
+    };
+
+    const oldRig = this.rig;
+    const parent = oldRig.root.parent;
+    const visible = oldRig.root.visible;
+    parent?.remove(oldRig.root);
+    const materials = new Set<THREE.Material>();
+    oldRig.root.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        const meshMaterials = Array.isArray(object.material)
+          ? object.material
+          : [object.material];
+        meshMaterials.forEach((material) => materials.add(material));
+      }
+    });
+    materials.forEach((material) => material.dispose());
+
+    this.rig = createCharacterRig(appearance);
+    this.rig.root.position.copy(this.position);
+    this.rig.root.rotation.y = this.facingYaw;
+    this.rig.root.visible = visible;
+    parent?.add(this.rig.root);
   }
 
   setJoystickInput(x: number, y: number): void {
