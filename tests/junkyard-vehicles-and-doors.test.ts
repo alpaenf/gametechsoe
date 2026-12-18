@@ -60,6 +60,17 @@ describe('New Car Types, Multi-Door & Trunk Articulation, and Junkyard Surcharge
     normalCar.isJunkyard = false;
     const normalQuote = session.workshop.getRepairQuote(normalCar, 'engine');
 
+    // Without owning Tow Truck (Mobil Derek), buying junkyard unit is blocked
+    expect(session.junkyard.hasTowTruck()).toBe(false);
+    expect(session.junkyard.buyJunkyardVehicle(lot.id)).toBeNull();
+
+    // Purchase Mobil Derek upgrade -> unlocks towing from Lapak Rongsok
+    session.store.update((draft) => {
+      draft.balance = 150_000_000;
+    }, 'test:tow-budget');
+    expect(session.progression.buyBusinessUpgrade('tow_truck')).toBe(true);
+    expect(session.junkyard.hasTowTruck()).toBe(true);
+
     const bought = session.junkyard.buyJunkyardVehicle(lot.id)!;
     expect(bought).not.toBeNull();
     expect(bought.isJunkyard).toBe(true);

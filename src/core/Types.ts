@@ -79,6 +79,7 @@ export interface Vehicle {
   invested: number;
   askingPrice: number;
   listed: boolean;
+  listedOnline?: boolean;
   isJunkyard?: boolean;
   marketNegotiation?: MarketNegotiationState;
 }
@@ -131,6 +132,7 @@ export interface CustomerOffer {
   patience: number;
   day: number;
   note: string;
+  isOnlineOrder?: boolean;
 }
 
 export type TransactionType =

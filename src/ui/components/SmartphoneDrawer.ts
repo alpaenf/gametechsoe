@@ -1,6 +1,7 @@
 import type { SoundEngine } from '@/audio/SoundEngine';
 import type { GameSession } from '@/core/GameSession';
 import type { AppView, SocialCodListing } from '@/core/Types';
+import { calcOverallCondition } from '@/economy/ValuationService';
 import { renderIcon, type IconName } from '@/ui/icons';
 import { formatIDR } from '@/utils/format';
 import type { DayTimeSnapshot } from '@/world/DayNightCycle';
@@ -62,7 +63,7 @@ const GPS_ZONES: readonly { id: QuickZoneId; label: string }[] = [
   { id: 'dealer_bus', label: 'Dealer Bus' },
 ];
 
-type PhoneScreen = 'home' | 'social_list' | 'social_chat';
+type PhoneScreen = 'home' | 'social_list' | 'social_chat' | 'online_sell';
 
 function getCodZoneId(locationIndex: number): QuickZoneId {
   if (locationIndex === 0) return 'downtown';
@@ -164,6 +165,9 @@ export class SmartphoneDrawer {
     const wsUnits = state.vehicles.filter((v) => v.location === 'workshop').length;
     const socialList = state.socialListings ?? [];
     const scheduledCodCount = socialList.filter((s) => s.codScheduled).length;
+    const onlineCount = state.vehicles.filter(
+      (v) => v.location === 'showroom' && v.listedOnline,
+    ).length;
     const parkedCount = this.callbacks.getParkedCount();
 
     const queueText =
@@ -204,6 +208,14 @@ export class SmartphoneDrawer {
           </span>
           <span class="phone-app-label">Medsos COD</span>
           <span class="phone-app-sub">Chat & Ketemuan</span>
+        </button>
+        <button type="button" class="phone-app-tile" id="phone-app-online-sell">
+          <span class="phone-app-icon tone-teal">
+            ${renderIcon('market', 20)}
+            ${onlineCount > 0 ? `<span class="phone-app-badge">${onlineCount}</span>` : ''}
+          </span>
+          <span class="phone-app-label">Toko Online</span>
+          <span class="phone-app-sub">Iklan & Jual Unit</span>
         </button>
         ${PHONE_APPS.map((app) => {
           const badge =
@@ -377,7 +389,9 @@ export class SmartphoneDrawer {
         ? this.renderSocialChatContent(activeListing)
         : this.screen === 'social_list'
           ? this.renderSocialListContent()
-          : this.renderHomeContent();
+          : this.screen === 'online_sell'
+            ? this.renderOnlineSellContent()
+            : this.renderHomeContent();
 
     const soundEnabled = this.session.store.getState().settings.sound;
 
@@ -419,9 +433,151 @@ export class SmartphoneDrawer {
 
     this.bindHomeHandlers();
     this.bindSocialListHandlers();
+    this.bindOnlineSellHandlers();
     if (activeListing) {
       this.bindSocialChatHandlers(activeListing);
     }
+  }
+
+  private renderOnlineSellContent(): string {
+    const state = this.session.store.getState();
+    const showroomUnits = state.vehicles.filter((v) => v.location === 'showroom');
+    const workshopUnits = state.vehicles.filter((v) => v.location === 'workshop');
+
+    return `
+      <div class="phone-subhead">
+        <button type="button" class="phone-back-btn" id="phone-online-home">
+          ${renderIcon('left', 13)}<span>Beranda</span>
+        </button>
+        <div class="phone-subhead-title">Toko Online · Jual Unit</div>
+        <span></span>
+      </div>
+      <div class="phone-owner-card" style="padding:8px 10px;margin-bottom:8px;">
+        <div class="phone-news-line" style="margin:0;">
+          Tayangkan unit Showroom ke Toko Online agar pembeli datang berjalan ke Showroom untuk tawar-menawar.
+        </div>
+      </div>
+      <div class="phone-social-list">
+        ${
+          showroomUnits.length === 0
+            ? `
+          <div class="phone-owner-card" style="padding:10px;text-align:center;">
+            <div class="phone-news-line" style="margin-bottom:8px;">
+              ${
+                workshopUnits.length > 0
+                  ? `${workshopUnits.length} unit masih di Bengkel. Pajang dulu di Showroom untuk dijual online.`
+                  : 'Belum ada kendaraan di Showroom. Beli unit dulu di Bursa, Perumahan, Lelang, atau COD.'
+              }
+            </div>
+            ${
+              workshopUnits.length > 0
+                ? `<button type="button" class="btn btn-primary btn-block" data-phone-app="workshop" style="min-height:34px;font-size:11px;">Buka Bengkel</button>`
+                : ''
+            }
+          </div>
+        `
+            : showroomUnits
+                .map((v) => {
+                  const overall = calcOverallCondition(v.cond, v.category);
+                  const isLive = Boolean(v.listedOnline);
+                  return `
+                  <div class="phone-social-card" style="cursor:default;">
+                    <div class="phone-social-top">
+                      <strong>${v.name} (${v.year})</strong>
+                      <span class="phone-social-status ${isLive ? 'scheduled' : ''}">
+                        ${isLive ? 'LIVE ONLINE' : `Kondisi ${overall}%`}
+                      </span>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;margin:6px 0;">
+                      <input type="number" class="input-control" data-online-price="${v.id}" value="${v.askingPrice}" step="500000" min="2000000" style="flex:1;padding:5px 8px;font-size:11.5px;min-height:32px;" />
+                      <button type="button" class="btn ${isLive ? 'btn-danger' : 'btn-primary'}" data-online-toggle="${v.id}" style="min-height:32px;padding:4px 10px;font-size:11px;">
+                        ${isLive ? 'Tarik Iklan' : 'Iklankan'}
+                      </button>
+                    </div>
+                    ${
+                      isLive
+                        ? `
+                      <div style="display:flex;gap:6px;align-items:center;justify-content:space-between;">
+                        <span class="phone-social-price">${formatIDR(v.askingPrice)}</span>
+                        <button type="button" class="btn btn-emerald" data-online-find="${v.id}" style="min-height:30px;padding:4px 10px;font-size:11px;">
+                          Cari Pembeli Online
+                        </button>
+                      </div>
+                    `
+                        : `<div class="phone-social-foot"><span>Harga jual: ${formatIDR(v.askingPrice)}</span><span>Showroom</span></div>`
+                    }
+                  </div>
+                `;
+                })
+                .join('')
+        }
+      </div>
+    `;
+  }
+
+  private bindOnlineSellHandlers(): void {
+    this.el.querySelector('#phone-online-home')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.screen = 'home';
+      this.render();
+    });
+
+    this.el.querySelectorAll<HTMLButtonElement>('[data-online-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const vehicleId = btn.dataset.onlineToggle;
+        if (!vehicleId) return;
+        const v = this.session.store
+          .getState()
+          .vehicles.find((item) => item.id === vehicleId);
+        if (!v) return;
+        const priceInput = this.el.querySelector<HTMLInputElement>(
+          `[data-online-price="${vehicleId}"]`,
+        );
+        const rawPrice = Number(priceInput?.value ?? v.askingPrice);
+        const ok = this.session.showroom.setOnlineListing(
+          vehicleId,
+          !v.listedOnline,
+          Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : undefined,
+        );
+        this.sfx.play(ok ? 'click' : 'error');
+        this.render();
+      });
+    });
+
+    this.el.querySelectorAll<HTMLButtonElement>('[data-online-find]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const vehicleId = btn.dataset.onlineFind;
+        if (!vehicleId) return;
+        const v = this.session.store
+          .getState()
+          .vehicles.find((item) => item.id === vehicleId);
+        if (!v) return;
+        const priceInput = this.el.querySelector<HTMLInputElement>(
+          `[data-online-price="${vehicleId}"]`,
+        );
+        const rawPrice = Number(priceInput?.value ?? v.askingPrice);
+        if (Number.isFinite(rawPrice) && rawPrice > 0 && rawPrice !== v.askingPrice) {
+          this.session.showroom.setOnlineListing(v.id, true, rawPrice);
+        }
+        const offer = this.session.showroom.generateOnlineOfferForVehicle(
+          this.session.store.getState().vehicles.find((item) => item.id === vehicleId) ?? v,
+        );
+        if (!offer) {
+          this.sfx.play('error');
+          this.session.bus.emit('toast:show', {
+            message: 'Pembeli Showroom sedang penuh untuk hari ini.',
+            level: 'info',
+          });
+          return;
+        }
+        this.sfx.play('cash');
+        this.session.bus.emit('toast:show', {
+          message: `Order online masuk! ${offer.customerName} sedang berjalan ke Showroom.`,
+          level: 'success',
+        });
+        this.render();
+      });
+    });
   }
 
   private bindHomeHandlers(): void {
@@ -433,6 +589,12 @@ export class SmartphoneDrawer {
     };
     this.el.querySelector('#phone-app-social')?.addEventListener('click', openSocial);
     this.el.querySelector('#phone-open-social-pill')?.addEventListener('click', openSocial);
+
+    this.el.querySelector('#phone-app-online-sell')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.screen = 'online_sell';
+      this.render();
+    });
 
     this.el.querySelectorAll<HTMLButtonElement>('[data-phone-app]').forEach((btn) => {
       btn.addEventListener('click', () => {

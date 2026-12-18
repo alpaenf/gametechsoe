@@ -28,7 +28,9 @@ export function openJunkyardModal(
     const tier = getConditionTier(overall);
     const tierLabel = tier === 'high' ? 'Prima' : tier === 'mid' ? 'Sedang' : 'Rongsok Berat';
     const restoredEst = calcRestoredEstimate(v);
+    const hasTowTruck = session.junkyard.hasTowTruck();
     const canAfford = state.balance >= lot.price;
+    const canAffordTow = state.balance >= 28_000_000;
 
     const rows = [
       { label: 'Mesin', val: v.cond.engine },
@@ -50,8 +52,22 @@ export function openJunkyardModal(
 
       <div class="kpi-tile" style="padding:8px 10px;border-color:rgba(245,158,11,0.45);background:rgba(180,83,9,0.18);margin-bottom:8px;">
         <strong style="display:block;font-size:11.5px;color:#fcd34d;">Kondisi Lapak: ${lot.scrapReason}</strong>
-        <div class="panel-sub" style="margin-top:2px;">Biaya restorasi & suku cadang di Bengkel dikenakan <strong>tarif ekstra +65%</strong>.</div>
+        <div class="panel-sub" style="margin-top:2px;">Biaya restorasi & suku cadang di Bengkel dikenakan <strong>tarif ekstra +65%</strong>. Unit rongsok tidak dapat dikendarai & wajib diangkut <strong>Mobil Derek</strong>.</div>
       </div>
+
+      ${
+        !hasTowTruck
+          ? `
+        <div class="kpi-tile" style="padding:8px 10px;border-color:rgba(239,68,68,0.5);background:rgba(127,29,29,0.25);margin-bottom:8px;">
+          <strong style="display:block;font-size:11.5px;color:#fca5a5;">Wajib Memiliki Mobil Derek (Rp 28.000.000)</strong>
+          <div class="panel-sub" style="margin:2px 0 6px;">Mobil rongsok mogok total dan tidak bisa dikendarai ke bengkel. Beli Mobil Derek dulu untuk menderek unit lapak ini.</div>
+          <button type="button" class="btn btn-primary btn-block" id="junk-buy-tow" ${!canAffordTow ? 'disabled' : ''}>
+            ${canAffordTow ? 'Beli Mobil Derek Sekarang (Rp 28.000.000)' : 'Saldo Kurang untuk Mobil Derek'}
+          </button>
+        </div>
+      `
+          : ''
+      }
 
       <div class="kpi-row" style="grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
         <div class="kpi-tile" style="padding:8px;">
@@ -84,8 +100,8 @@ export function openJunkyardModal(
 
       <div style="display:flex;gap:8px;">
         <button type="button" class="btn" id="junk-cancel">Tutup</button>
-        <button type="button" class="btn btn-primary" id="junk-buy" style="flex:1;" ${!canAfford ? 'disabled' : ''}>
-          ${canAfford ? `Angkut Rongsok ke Bengkel (${formatIDR(lot.price)})` : 'Saldo Tidak Cukup'}
+        <button type="button" class="btn btn-primary" id="junk-buy" style="flex:1;" ${!hasTowTruck || !canAfford ? 'disabled' : ''}>
+          ${!hasTowTruck ? 'Wajib Punya Mobil Derek' : canAfford ? `Derek Rongsok ke Bengkel (${formatIDR(lot.price)})` : 'Saldo Tidak Cukup'}
         </button>
       </div>
     `,
@@ -100,6 +116,11 @@ export function openJunkyardModal(
     root.querySelector('#junk-cancel')?.addEventListener('click', () => {
       sfx.play('click');
       modal.close();
+    });
+    root.querySelector('#junk-buy-tow')?.addEventListener('click', () => {
+      const ok = session.progression.buyBusinessUpgrade('tow_truck');
+      sfx.play(ok ? 'cash' : 'error');
+      render();
     });
     root.querySelector('#junk-buy')?.addEventListener('click', () => {
       const bought = session.junkyard.buyJunkyardVehicle(lot.id);

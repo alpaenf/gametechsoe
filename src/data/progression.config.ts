@@ -17,7 +17,7 @@ export interface BusinessUpgradeConfig {
   name: string;
   price: number;
   desc: string;
-  effect: 'garageCap' | 'showroomCap' | 'marketing' | 'scanner';
+  effect: 'garageCap' | 'showroomCap' | 'marketing' | 'scanner' | 'utility';
   value: number;
   req?: string;
   requiredLevel?: BusinessLevelId;
@@ -131,6 +131,15 @@ export const BUSINESS_UPGRADES: readonly BusinessUpgradeConfig[] = [
     desc: 'Mengungkap kondisi komponen di Marketplace secara instan dan menambah kualitas servis (+8%).',
     effect: 'scanner',
     value: 1,
+  },
+  {
+    id: 'tow_truck',
+    name: 'Mobil Derek (Tow Truck)',
+    price: 28_000_000,
+    desc: 'Armada truk derek wajib untuk mengangkut mobil rusak berat dari Lapak Mobil Rongsok menuju Bengkel.',
+    effect: 'utility',
+    value: 1,
+    requiredLevel: 1,
   },
   {
     id: 'dealer_moto',

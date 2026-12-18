@@ -1222,6 +1222,7 @@ export class UIManager {
     this.joystick.reset();
 
     if (t.kind === 'market_vehicle') {
+      const pickupSpot = this.worldScene.getWorldSpotForVehicle(t.id);
       const openMarketModal = () => {
         this.worldScene.startNegotiationFocus(t.id, 'talking');
         openInspectionModal(
@@ -1229,10 +1230,9 @@ export class UIManager {
           this.session,
           this.sfx,
           this.modal,
-          () => {
+          (mode) => {
             this.worldScene.stopNegotiationFocus();
-            this.worldScene.teleportPlayerTo('workshop');
-            this.navigate('explore');
+            this.handlePostPurchaseTransport(t.id, pickupSpot, mode);
           },
           () => {},
           (veh) => {
@@ -1289,6 +1289,7 @@ export class UIManager {
     }
 
     if (t.kind === 'neighborhood_owner') {
+      const pickupSpot = this.worldScene.getWorldSpotForVehicle(t.vehicleId);
       const openNbrModal = () => {
         this.worldScene.startNegotiationFocus(t.id, 'talking');
         openNeighborhoodOfferModal(
@@ -1296,10 +1297,9 @@ export class UIManager {
           this.session,
           this.sfx,
           this.modal,
-          () => {
+          (mode) => {
             this.worldScene.stopNegotiationFocus();
-            this.worldScene.teleportPlayerTo('workshop');
-            this.navigate('explore');
+            this.handlePostPurchaseTransport(t.vehicleId, pickupSpot, mode);
           },
           {
             onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
@@ -1318,14 +1318,15 @@ export class UIManager {
     }
 
     if (t.kind === 'auction_lot') {
-      openAuctionModal(t.id, this.session, this.sfx, this.modal, () => {
-        this.worldScene.teleportPlayerTo('workshop');
-        this.navigate('explore');
+      const pickupSpot = this.worldScene.getWorldSpotForVehicle(t.vehicleId);
+      openAuctionModal(t.id, this.session, this.sfx, this.modal, (mode) => {
+        this.handlePostPurchaseTransport(t.vehicleId, pickupSpot, mode);
       });
       return;
     }
 
     if (t.kind === 'cod_vehicle') {
+      const pickupSpot = this.worldScene.getWorldSpotForVehicle(t.vehicleId);
       const openCodModal = () => {
         this.worldScene.startNegotiationFocus(t.id, 'talking');
         openSocialCodMeetupModal(
@@ -1333,10 +1334,9 @@ export class UIManager {
           this.session,
           this.sfx,
           this.modal,
-          () => {
+          (mode) => {
             this.worldScene.stopNegotiationFocus();
-            this.worldScene.teleportPlayerTo('workshop');
-            this.navigate('explore');
+            this.handlePostPurchaseTransport(t.vehicleId, pickupSpot, mode);
           },
           {
             onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
@@ -1424,7 +1424,50 @@ export class UIManager {
     }
   }
 
+  private handlePostPurchaseTransport(
+    vehicleId: string,
+    pickupSpot: ReturnType<WorldSceneManager['getWorldSpotForVehicle']>,
+    mode: 'workshop' | 'drive_home' = 'workshop',
+  ): void {
+    if (mode === 'drive_home') {
+      const ok = this.worldScene.driveNewlyBoughtVehicle(
+        vehicleId,
+        pickupSpot,
+        this.session.store.getState(),
+        () => {
+          this.lastDrivenVehicleId = vehicleId;
+          triggerHaptic('light');
+          this.sfx.play('repair');
+          this.sfx.startEngineLoop();
+          this.refreshControlLayers();
+          this.refreshInteractButton();
+          this.session.bus.emit('toast:show', {
+            message: 'Kendarai unit menuju ke Bengkel, lalu keluar di teras Bengkel untuk memarkirkannya.',
+            level: 'info',
+          });
+        },
+      );
+      if (ok) {
+        this.navigate('explore');
+        return;
+      }
+    }
+    this.worldScene.teleportPlayerTo('workshop');
+    this.navigate('explore');
+  }
+
   private tryEnterTargetVehicle(vehicleId: string): void {
+    const owned = this.session.store
+      .getState()
+      .vehicles.find((v) => v.id === vehicleId);
+    if (owned?.isJunkyard && calcOverallCondition(owned.cond, owned.category) < 55) {
+      this.sfx.play('error');
+      this.session.bus.emit('toast:show', {
+        message: 'Unit rongsok rusak berat (<55%) tidak dapat dikendarai — restorasi dulu di Bengkel.',
+        level: 'error',
+      });
+      return;
+    }
     this.sfx.play('click');
     this.joystick.reset();
     this.worldScene.beginEnterOwnedVehicle(vehicleId, () => {

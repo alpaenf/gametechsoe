@@ -282,7 +282,11 @@ export class WorldSceneManager {
   private readonly driveCollidersScratch: AABB2D[] = [];
   private readonly negotiableNpcsById = new Map<string, CharacterRig>();
   private readonly npcNamesById = new Map<string, string>();
-  private readonly seenBuyerOfferIds = new Set<string>();
+  private readonly arrivedBuyerOfferIds = new Set<string>();
+  private readonly walkingNpcProgress = new Map<
+    string,
+    { x: number; z: number; ry: number; waypoints: Array<{ x: number; z: number }> }
+  >();
   private readonly walkingNpcs = new Map<
     string,
     {
@@ -540,6 +544,33 @@ export class WorldSceneManager {
     return Array.from(this.parkedOverrides.keys());
   }
 
+  getWorldSpotForVehicle(vehicleId: string): WorldSpot | null {
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    if (!mesh) return null;
+    return {
+      x: mesh.position.x,
+      z: mesh.position.z,
+      ry: mesh.rotation.y,
+    };
+  }
+
+  driveNewlyBoughtVehicle(
+    vehicleId: string,
+    pickupSpot: WorldSpot | null,
+    state: GameState,
+    onComplete: (v: Vehicle) => void,
+  ): boolean {
+    if (pickupSpot) {
+      this.parkedOverrides.set(vehicleId, {
+        x: pickupSpot.x,
+        z: pickupSpot.z,
+        ry: pickupSpot.ry,
+      });
+    }
+    this.syncWorldState(state, 'purchase:drive_home');
+    return this.beginEnterOwnedVehicle(vehicleId, onComplete);
+  }
+
   recallAllParkedVehicles(state: GameState): number {
     const count = this.parkedOverrides.size;
     if (count === 0) return 0;
@@ -558,6 +589,7 @@ export class WorldSceneManager {
     const v = this.ownedVehiclesById.get(vehicleId);
     const mesh = this.vehicleMeshesById.get(vehicleId);
     if (!v || !mesh) return null;
+    if (v.isJunkyard && calcOverallCondition(v.cond, v.category) < 55) return null;
 
     this.interiorInspectVehicleId = null;
     this.pendingEnter = null;
@@ -593,6 +625,7 @@ export class WorldSceneManager {
     const v = this.ownedVehiclesById.get(vehicleId);
     const mesh = this.vehicleMeshesById.get(vehicleId);
     if (!v || !mesh) return false;
+    if (v.isJunkyard && calcOverallCondition(v.cond, v.category) < 55) return false;
 
     this.interiorInspectVehicleId = null;
     const rig = mesh.userData.rig as VehiclePartsRig | undefined;
@@ -838,11 +871,18 @@ export class WorldSceneManager {
 
     const mesh = this.vehicleMeshesById.get(vid);
     if (mesh) {
-      this.parkedOverrides.set(vid, {
-        x: this.drive.position.x,
-        z: this.drive.position.z,
-        ry: this.drive.heading,
-      });
+      const px = this.drive.position.x;
+      const pz = this.drive.position.z;
+      const inWorkshopApron = px >= -24 && px <= -1 && pz >= -18 && pz <= 4.5;
+      if (inWorkshopApron) {
+        this.parkedOverrides.delete(vid);
+      } else {
+        this.parkedOverrides.set(vid, {
+          x: px,
+          z: pz,
+          ry: this.drive.heading,
+        });
+      }
       const rig = mesh.userData.rig as VehiclePartsRig | undefined;
       if (rig && rig.hasDoors) {
         if (rig.rightDoorPivot) {
@@ -978,11 +1018,11 @@ export class WorldSceneManager {
     if (!mesh) return;
 
     if (kind === 'repair') {
-      this.workshopLiftTargets.set(vehicleId, 0.48);
+      this.workshopLiftTargets.set(vehicleId, 1.12);
       if (typeof window !== 'undefined') {
         window.setTimeout(() => {
           this.workshopLiftTargets.set(vehicleId, 0);
-        }, 1500);
+        }, 2100);
       }
     }
 
@@ -1141,6 +1181,9 @@ export class WorldSceneManager {
             job.stage = 'inspect';
             job.stageElapsed = 0;
             rig.root.rotation.y = Math.atan2(vehicle.position.x - tx, vehicle.position.z - tz);
+            if (job.action === 'repair') {
+              this.workshopLiftTargets.set(job.vehicleId, 1.12);
+            }
             if (
               job.action === 'repair' &&
               (job.component === 'engine' || job.component === 'electrical')
@@ -1183,6 +1226,9 @@ export class WorldSceneManager {
         rig.leftArm.rotation.x = -0.25;
         rig.rightArm.rotation.x = -0.25;
         if (job.stageElapsed >= 0.6) {
+          if (job.action === 'repair') {
+            this.workshopLiftTargets.set(job.vehicleId, 0);
+          }
           if (
             job.action === 'repair' &&
             (job.component === 'engine' || job.component === 'electrical')
@@ -1199,6 +1245,9 @@ export class WorldSceneManager {
   }
 
   private finishStaffWork(job: StaffWorkOrder): void {
+    if (job.action === 'repair') {
+      this.workshopLiftTargets.set(job.vehicleId, 0);
+    }
     this.activeStaffWork.delete(job.staffId);
     if (job.statusEl.parentElement === this.labelsLayer) {
       this.labelsLayer.removeChild(job.statusEl);
@@ -1348,6 +1397,15 @@ export class WorldSceneManager {
         ry: rig.root.rotation.y,
       });
     }
+    for (const [id, walk] of this.walkingNpcs.entries()) {
+      this.walkingNpcProgress.set(id, {
+        x: walk.rig.root.position.x,
+        z: walk.rig.root.position.z,
+        ry: walk.rig.root.rotation.y,
+        waypoints: walk.waypoints.map((w) => ({ ...w })),
+      });
+    }
+    this.world.towTruckGroup.visible = state.upgrades.includes('tow_truck');
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
     this.vehicleMeshesById.clear();
@@ -1592,27 +1650,44 @@ export class WorldSceneManager {
             NPC_COLORS[(idx + oIdx) % NPC_COLORS.length]!,
           ),
         );
-        const isNewBuyer = !this.seenBuyerOfferIds.has(off.id);
-        this.seenBuyerOfferIds.add(off.id);
+        const hasArrived = this.arrivedBuyerOfferIds.has(off.id);
+        const inFlightWalk = this.walkingNpcProgress.get(off.id);
 
-        if (isNewBuyer) {
-          newBuyerArrivals += 1;
+        if (!hasArrived) {
           const buyerStyle = off.customerType.toLowerCase();
           greetingSpeed = buyerStyle.includes('kolektor') ? 10 : buyerStyle.includes('pedagang') ? 7 : 8;
-          // Queue up cleanly outside entrance along street sidewalk -> entrance doorway -> showroom bay
-          const streetSideX = entryX - 5.2 - oIdx * 1.45;
-          const streetSideZ = entryZ > 20 ? 29.0 : 2.6;
-          npc.root.position.set(streetSideX, 0, streetSideZ);
-          this.walkingNpcs.set(off.id, {
-            rig: npc,
-            waypoints: [
-              { x: entryX - oIdx * 0.55, z: entryZ + (entryZ > 20 ? -oIdx * 0.65 : oIdx * 0.65) },
-              { x: npcX, z: npcZ },
-            ],
-            faceX: spot.x,
-            faceZ: spot.z,
-            name: `${off.customerName} · Pembeli`,
-          });
+          if (inFlightWalk && inFlightWalk.waypoints.length > 0) {
+            npc.root.position.set(inFlightWalk.x, 0, inFlightWalk.z);
+            npc.root.rotation.y = inFlightWalk.ry;
+            this.walkingNpcs.set(off.id, {
+              rig: npc,
+              waypoints: inFlightWalk.waypoints.map((w) => ({ ...w })),
+              faceX: spot.x,
+              faceZ: spot.z,
+              name: `${off.customerName} · Pembeli`,
+            });
+          } else {
+            newBuyerArrivals += 1;
+            const approachFromEast = Boolean(off.isOnlineOrder) || oIdx % 2 === 1;
+            const streetSideX = approachFromEast
+              ? entryX + 13.5 + oIdx * 1.5
+              : entryX - 13.5 - oIdx * 1.5;
+            const streetSideZ = entryZ > 20 ? 29.0 : 2.8;
+            npc.root.position.set(streetSideX, 0, streetSideZ);
+            this.walkingNpcs.set(off.id, {
+              rig: npc,
+              waypoints: [
+                {
+                  x: entryX + (approachFromEast ? 1.0 : -1.0) - oIdx * 0.45,
+                  z: entryZ + (entryZ > 20 ? -oIdx * 0.6 : oIdx * 0.6),
+                },
+                { x: npcX, z: npcZ },
+              ],
+              faceX: spot.x,
+              faceZ: spot.z,
+              name: `${off.customerName} · Pembeli`,
+            });
+          }
         } else {
           npc.root.position.set(npcX, 0, npcZ);
           npc.root.rotation.y = Math.atan2(
@@ -2717,14 +2792,28 @@ export class WorldSceneManager {
       this.stepAmbientLife(dt, elapsed);
       this.stepStaffWork(dt, elapsed);
 
-      // Animate hydraulic workshop service lifts
+      // Animate 2-post hydraulic workshop service lifts (vehicle + lift arms together)
       for (const [vid, liftOffset] of this.workshopLiftTargets.entries()) {
         const mesh = this.vehicleMeshesById.get(vid);
         const baseY = this.vehicleBaseY.get(vid) ?? 0.04;
         if (mesh && this.drive.activeVehicleId !== vid) {
           const targetY = baseY + liftOffset;
-          mesh.position.y += (targetY - mesh.position.y) * Math.min(1, dt * 6);
+          mesh.position.y += (targetY - mesh.position.y) * Math.min(1, dt * 5.2);
         }
+      }
+      for (const liftArm of this.world.workshopLiftArms) {
+        let bayLiftY = 0;
+        for (const [vid, liftOffset] of this.workshopLiftTargets.entries()) {
+          const mesh = this.vehicleMeshesById.get(vid);
+          if (
+            mesh &&
+            Math.hypot(mesh.position.x - liftArm.bayX, mesh.position.z - liftArm.bayZ) < 1.8
+          ) {
+            bayLiftY = Math.max(bayLiftY, liftOffset);
+          }
+        }
+        liftArm.group.position.y +=
+          (bayLiftY - liftArm.group.position.y) * Math.min(1, dt * 5.2);
       }
 
       // Step walk-in buyers in orderly queue along street sidewalk -> entrance -> vehicle
@@ -2732,6 +2821,8 @@ export class WorldSceneManager {
         const wp = walk.waypoints[0];
         if (!wp) {
           animateCharacterWalk(walk.rig, 0, elapsed);
+          this.arrivedBuyerOfferIds.add(id);
+          this.walkingNpcProgress.delete(id);
           this.walkingNpcs.delete(id);
           continue;
         }
@@ -2747,6 +2838,8 @@ export class WorldSceneManager {
               walk.faceZ - wp.z,
             );
             animateCharacterWalk(walk.rig, 0, elapsed);
+            this.arrivedBuyerOfferIds.add(id);
+            this.walkingNpcProgress.delete(id);
             this.walkingNpcs.delete(id);
           }
         } else {

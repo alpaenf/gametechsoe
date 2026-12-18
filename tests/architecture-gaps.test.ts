@@ -77,6 +77,7 @@ describe('Architecture Gap Fixes (Save Slots, Mode Bypass, Loan/Rent & Mission C
     session.store.update((d) => {
       d.balance = 300_000_000;
     }, 'test:budget');
+    session.progression.buyBusinessUpgrade('tow_truck');
 
     const junk = session.store.getState().junkyardListings![0]!;
     const boughtJunk = session.junkyard.buyJunkyardVehicle(junk.id)!;

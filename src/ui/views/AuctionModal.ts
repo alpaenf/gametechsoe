@@ -14,11 +14,12 @@ export function openAuctionModal(
   session: GameSession,
   sfx: SoundEngine,
   modal: ModalManager,
-  onWon: () => void,
+  onWon: (mode?: 'workshop' | 'drive_home') => void,
 ): void {
   let secondsLeft = 22;
   let tickTimer: number | null = null;
   let npcCooldown = 2;
+  let wonSummary: { vehicleName: string; finalBid: number } | null = null;
 
   const stopTimer = () => {
     if (tickTimer !== null) {
@@ -28,6 +29,36 @@ export function openAuctionModal(
   };
 
   const renderModal = () => {
+    if (wonSummary) {
+      const wonCard = modal.open(
+        `
+        <div class="modal-header">
+          <div class="modal-title text-high">Menang Lelang Sitaan!</div>
+        </div>
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;margin-bottom:10px;">
+          <strong style="display:block;font-size:13px;margin-bottom:3px;">Unit resmi dimenangkan!</strong>
+          <div class="panel-sub">${wonSummary.vehicleName} dimenangkan dengan bid <strong class="text-high">${formatIDR(wonSummary.finalBid)}</strong>.</div>
+        </div>
+        <div class="menu-row-2">
+          <button type="button" class="btn btn-primary" id="auc-deliver-ws">Kirim ke Bengkel</button>
+          <button type="button" class="btn btn-info" id="auc-deliver-drive">${renderIcon('wheel', 14)}<span>Kendarai ke Bengkel</span></button>
+        </div>
+      `,
+        stopTimer,
+      );
+      wonCard.querySelector('#auc-deliver-ws')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onWon('workshop');
+      });
+      wonCard.querySelector('#auc-deliver-drive')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onWon('drive_home');
+      });
+      return;
+    }
+
     const state = session.store.getState();
     const lot = state.auctionLots.find((a) => a.id === lotId);
     if (!lot || lot.sold) {
@@ -125,11 +156,15 @@ export function openAuctionModal(
     card.querySelector('#auc-finish-now')?.addEventListener('click', () => {
       stopTimer();
       const outcome = session.auction.finalizeAuction(lot.id);
-      modal.close();
       if (outcome?.status === 'won') {
         sfx.play('cash');
-        onWon();
+        wonSummary = {
+          vehicleName: outcome.vehicle.name,
+          finalBid: outcome.finalBid,
+        };
+        renderModal();
       } else {
+        modal.close();
         sfx.play('gavel');
       }
     });
@@ -155,10 +190,15 @@ export function openAuctionModal(
     if (secondsLeft <= 0) {
       stopTimer();
       const outcome = session.auction.finalizeAuction(lotId);
-      modal.close();
       if (outcome?.status === 'won') {
         sfx.play('cash');
-        onWon();
+        wonSummary = {
+          vehicleName: outcome.vehicle.name,
+          finalBid: outcome.finalBid,
+        };
+        renderModal();
+      } else {
+        modal.close();
       }
       return;
     }

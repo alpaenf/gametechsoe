@@ -23,7 +23,7 @@ export function openNeighborhoodOfferModal(
   session: GameSession,
   sfx: SoundEngine,
   modal: ModalManager,
-  onBought: () => void,
+  onBought: (mode?: 'workshop' | 'drive_home') => void,
   hooks: NeighborhoodModalHooks = {},
 ): void {
   let bubbleMood: 'talking' | 'happy' | 'annoyed' = 'talking';
@@ -39,10 +39,6 @@ export function openNeighborhoodOfferModal(
     hooks.onMoodChange?.('happy');
     sfx.play('cash');
     renderModal();
-    window.setTimeout(() => {
-      modal.close();
-      onBought();
-    }, 850);
   };
 
   const renderModal = () => {
@@ -52,19 +48,33 @@ export function openNeighborhoodOfferModal(
         'Sepakat, silakan bawa unitnya!',
         'happy',
       );
-      modal.open(
+      const dealCard = modal.open(
         `
         <div class="modal-header">
           <div class="modal-title text-high">Kesepakatan Pembelian!</div>
         </div>
-        <div class="kpi-tile neg-bubble happy" style="padding:10px;">
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;margin-bottom:10px;">
           <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealState.ownerName}: "Sepakat, silakan bawa unitnya!"</strong>
           <div class="panel-sub">${dealState.vehicleName} dibeli seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong>.</div>
+        </div>
+        <div class="menu-row-2">
+          <button type="button" class="btn btn-primary" id="nbr-deliver-ws">Kirim ke Bengkel</button>
+          <button type="button" class="btn btn-info" id="nbr-deliver-drive">${renderIcon('wheel', 14)}<span>Kendarai ke Bengkel</span></button>
         </div>
       `,
         hooks.onClosed,
         { dockSide: true },
       );
+      dealCard.querySelector('#nbr-deliver-ws')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onBought('workshop');
+      });
+      dealCard.querySelector('#nbr-deliver-drive')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onBought('drive_home');
+      });
       return;
     }
 

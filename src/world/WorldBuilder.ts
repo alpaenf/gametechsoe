@@ -49,6 +49,8 @@ export interface BuiltWorldHub {
   truckDealerBuiltGroup: THREE.Group;
   busDealerEmptyGroup: THREE.Group;
   busDealerBuiltGroup: THREE.Group;
+  workshopLiftArms: { bayX: number; bayZ: number; group: THREE.Group }[];
+  towTruckGroup: THREE.Group;
   updateShowroomSign: (name: string, isVip: boolean) => void;
   nightLampMats: THREE.MeshStandardMaterial[];
   staticColliders: AABB2D[];
@@ -533,6 +535,19 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addDetailedDoor(root, -4.1, -1.04, 1, true, true);
   addFramedWindow(root, 3.2, 1.25, -21.72, 2.75, -10.5, true, true);
   addFramedWindow(root, 3.2, 1.25, -21.72, 2.75, -5.0, true, true);
+  // === ZONE 1B: TERAS DEPAN BENGKEL (Front Porch Veranda, Canopy Roof & Customer Waiting Bench) ===
+  addBlock(root, 19.8, 0.08, 2.2, concreteMat, -12.5, 0.03, -0.1);
+  addBlock(root, 20.0, 0.22, 2.5, roofMat, -12.5, 4.02, -0.05);
+  addBlock(root, 20.1, 0.14, 0.26, stripeMat, -12.5, 4.14, 1.15);
+  addBlock(root, 18.8, 0.07, 0.22, coolLedMat, -12.5, 3.88, 0.55);
+  for (const px of [-21.9, -16.8, -10.6, -3.1]) {
+    addBlock(root, 0.28, 4.0, 0.28, stripeMat, px, 2.0, 1.0, true);
+    addBlock(root, 0.52, 0.18, 0.52, concreteMat, px, 0.09, 1.0);
+  }
+  // Customer outdoor waiting bench & plant pots on Workshop terrace (east corner clear of bays)
+  addBlock(root, 2.1, 0.44, 0.65, woodDoorMat, -5.2, 0.26, -0.35, true);
+  addBlock(root, 0.55, 0.48, 0.55, canopyMat, -20.5, 0.26, -0.25, true);
+
   // Overhead bright LED shop light fixtures + front exterior sconces
   for (const lx of [-16.5, -10.5]) {
     for (const lz of [-4.5, -10.5]) {
@@ -542,20 +557,52 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   }
   addWallSconce(root, -17.0, 4.8, -0.9, 1);
   addWallSconce(root, -8.0, 4.8, -0.9, 1);
-  // Hydraulic 2-Post Service Lifts + Floor Scissor Pads underneath Workshop Bays
+  // Hydraulic 2-Post Heavy Car Lifts + Animated Lift Arms inside Bay 1 (-13.5) & Bay 2 (-7.5)
+  const workshopLiftArms: { bayX: number; bayZ: number; group: THREE.Group }[] = [];
   for (const lx of [-13.5, -7.5]) {
     addBlock(root, 2.2, 0.08, 4.2, darkTrimMat, lx, 0.04, -10.5);
-    addBlock(root, 1.8, 0.06, 3.6, stripeMat, lx, 0.07, -10.5);
+    // Twin heavy blue 2-post hydraulic columns flanking each bay
+    addBlock(root, 0.32, 3.85, 0.34, blueMat, lx - 1.55, 1.92, -10.5, true);
+    addBlock(root, 0.32, 3.85, 0.34, blueMat, lx + 1.55, 1.92, -10.5, true);
+    addBlock(root, 0.72, 0.12, 0.72, chromeMat, lx - 1.55, 0.07, -10.5);
+    addBlock(root, 0.72, 0.12, 0.72, chromeMat, lx + 1.55, 0.07, -10.5);
+    addBlock(root, 3.4, 0.2, 0.28, blueMat, lx, 3.85, -10.5); // Top hydraulic equalizer crossbar
+
+    const armGroup = new THREE.Group();
+    addBlock(armGroup, 0.26, 0.22, 0.44, stripeMat, lx - 1.38, 0.14, -10.5);
+    addBlock(armGroup, 0.26, 0.22, 0.44, stripeMat, lx + 1.38, 0.14, -10.5);
+    // Extending support arms & rubber lift pads underneath chassis frame
+    addBlock(armGroup, 2.55, 0.09, 0.16, stripeMat, lx, 0.1, -9.55);
+    addBlock(armGroup, 2.55, 0.09, 0.16, stripeMat, lx, 0.1, -11.45);
+    root.add(armGroup);
+    workshopLiftArms.push({ bayX: lx, bayZ: -10.5, group: armGroup });
   }
-  addBlock(root, 0.34, 3.7, 0.34, blueMat, -10.5, 1.85, -10.5, true);
-  addBlock(root, 0.34, 3.7, 0.34, blueMat, -16.5, 1.85, -10.5, true);
-  addBlock(root, 0.85, 0.12, 0.85, stripeMat, -10.5, 0.08, -10.5);
-  addBlock(root, 0.85, 0.12, 0.85, stripeMat, -16.5, 0.08, -10.5);
-  addBlock(root, 6.4, 0.22, 0.3, blueMat, -13.5, 3.7, -10.5);
   addBlock(root, 2.4, 1.25, 0.9, redMat, -18.5, 0.62, -14.2, true); // tool chest
   addBlock(root, 2.1, 0.1, 0.08, chromeMat, -18.5, 0.92, -13.72);
+  addBlock(root, 0.55, 1.05, 0.55, blueMat, -16.2, 0.52, -14.1, true); // air compressor tank
   addBlock(root, 3.6, 1.0, 1.0, sidewalkMat, -6.5, 0.5, -14.2, true); // workbench
   addBlock(root, 0.8, 0.45, 0.5, redMat, -5.8, 1.22, -14.2); // bench grinder
+
+  // === ZONE 1C: MOBIL DEREK (3D FLATBED TOW TRUCK ON SERVICE PAD, VISIBLE WHEN PURCHASED) ===
+  const towTruckGroup = new THREE.Group();
+  towTruckGroup.position.set(1.0, 0, -7.2);
+  addBlock(towTruckGroup, 2.1, 0.26, 5.4, darkTrimMat, 0, 0.55, 0); // Chassis
+  addBlock(towTruckGroup, 2.12, 1.2, 1.55, stripeMat, 0, 1.25, 1.75); // Yellow-amber cab
+  addBlock(towTruckGroup, 1.85, 0.58, 0.08, glassMat, 0, 1.48, 2.52); // Windshield
+  addBlock(towTruckGroup, 1.2, 0.16, 0.24, stripeMat, 0, 1.96, 1.75); // Roof lightbar
+  addBlock(towTruckGroup, 0.35, 0.18, 0.26, lampBulbMat, -0.38, 1.98, 1.75);
+  addBlock(towTruckGroup, 0.35, 0.18, 0.26, lampBulbMat, 0.38, 1.98, 1.75);
+  addBlock(towTruckGroup, 2.16, 0.18, 3.45, chromeMat, 0, 0.8, -0.85, true); // Flatbed ramp
+  addBlock(towTruckGroup, 0.12, 0.72, 0.12, stripeMat, -0.85, 1.22, 0.72); // Winch headache rack L
+  addBlock(towTruckGroup, 0.12, 0.72, 0.12, stripeMat, 0.85, 1.22, 0.72); // Winch headache rack R
+  addBlock(towTruckGroup, 1.82, 0.14, 0.14, stripeMat, 0, 1.54, 0.72);
+  for (const [wx, wz] of [[-1.02, 1.65], [1.02, 1.65], [-1.02, -1.55], [1.02, -1.55]] as const) {
+    const tWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 14), darkTrimMat);
+    tWheel.rotation.z = Math.PI / 2;
+    tWheel.position.set(wx, 0.42, wz);
+    towTruckGroup.add(tWheel);
+  }
+  root.add(towTruckGroup);
   // Oil drums & spare tire stack
   for (let d = 0; d < 3; d++) {
     const drum = new THREE.Mesh(
@@ -1403,6 +1450,8 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     truckDealerBuiltGroup,
     busDealerEmptyGroup,
     busDealerBuiltGroup,
+    workshopLiftArms,
+    towTruckGroup,
     updateShowroomSign,
     nightLampMats,
     staticColliders,

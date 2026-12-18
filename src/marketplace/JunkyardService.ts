@@ -89,10 +89,22 @@ export class JunkyardService {
     }
   }
 
+  hasTowTruck(): boolean {
+    return this.store.getState().upgrades.includes('tow_truck');
+  }
+
   buyJunkyardVehicle(listingId: string): Vehicle | null {
     const state = this.store.getState();
     const lot = (state.junkyardListings ?? []).find((j) => j.id === listingId);
     if (!lot) return null;
+
+    if (!this.hasTowTruck()) {
+      this.bus.emit('toast:show', {
+        message: 'Mobil rongsok tidak bisa dikendarai! Beli Mobil Derek (Rp28 Jt) terlebih dahulu.',
+        level: 'error',
+      });
+      return null;
+    }
 
     if (!this.inventory.hasGarageSpace()) {
       this.bus.emit('toast:show', {

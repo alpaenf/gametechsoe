@@ -158,4 +158,59 @@ export class ShowroomService {
 
     return offer;
   }
+
+  setOnlineListing(
+    vehicleId: string,
+    listedOnline: boolean,
+    customPrice?: number,
+  ): boolean {
+    const state = this.store.getState();
+    const unit = state.vehicles.find((v) => v.id === vehicleId);
+    if (!unit) return false;
+
+    const cleanPrice =
+      customPrice && Number.isFinite(customPrice) && customPrice >= 1_000_000
+        ? Math.round(customPrice / 500_000) * 500_000
+        : unit.askingPrice;
+
+    this.store.update((draft) => {
+      const target = draft.vehicles.find((v) => v.id === vehicleId);
+      if (!target) return;
+      target.listedOnline = listedOnline;
+      target.askingPrice = cleanPrice;
+      if (listedOnline) target.listed = true;
+    }, 'showroom:online_listing');
+
+    this.bus.emit('toast:show', {
+      message: listedOnline
+        ? `${unit.name} tayang di Toko Online seharga ${formatIDR(cleanPrice)}!`
+        : `Iklan online ${unit.name} diturunkan.`,
+      level: 'info',
+    });
+    return true;
+  }
+
+  generateOnlineOfferForVehicle(vehicle: Vehicle): CustomerOffer | null {
+    const state = this.store.getState();
+    const activeForVehicle = state.offers.filter(
+      (o) => o.vehicleId === vehicle.id,
+    ).length;
+    if (activeForVehicle >= MAX_OFFERS_PER_VEHICLE) return null;
+
+    const baseOffer = this.generateOfferForVehicle(vehicle, true);
+    if (!baseOffer) return null;
+
+    const boostedMax = Math.round((baseOffer.maxWilling * 1.04) / 500_000) * 500_000;
+    const onlineInit = Math.min(boostedMax, baseOffer.offerPrice + 500_000);
+    this.store.update((draft) => {
+      const target = draft.offers.find((o) => o.id === baseOffer.id);
+      if (!target) return;
+      target.isOnlineOrder = true;
+      target.maxWilling = Math.max(target.maxWilling, boostedMax);
+      target.offerPrice = Math.min(vehicle.askingPrice, onlineInit);
+      target.note = `Halo Bos, saya lihat iklan Toko Online ${vehicle.name}! Saya sedang menuju ke lokasi, bisa deal di ${formatIDR(target.offerPrice)}?`;
+    }, 'showroom:online_offer');
+
+    return state.offers.find((o) => o.id === baseOffer.id) ?? baseOffer;
+  }
 }

@@ -23,7 +23,7 @@ export function openInspectionModal(
   session: GameSession,
   sfx: SoundEngine,
   modal: ModalManager,
-  onPurchased: () => void,
+  onPurchased: (mode?: 'workshop' | 'drive_home') => void,
   onClosed: () => void,
   onTestDrive?: (vehicle: Vehicle) => void,
   hooks: InspectionModalHooks = {},
@@ -46,32 +46,42 @@ export function openInspectionModal(
     hooks.onMoodChange?.('happy');
     sfx.play('cash');
     renderContent();
-    window.setTimeout(() => {
-      modal.close();
-      onPurchased();
-    }, 800);
   };
 
   const renderContent = () => {
     if (dealState) {
       hooks.onSpeechChange?.(
         `${dealState.sellerName} · Penjual`,
-        'Siap bos, bungkus bawa ke bengkel!',
+        'Siap bos! Mau kirim ke bengkel atau bawa pulang sendiri?',
         'happy',
       );
-      modal.open(
+      const card = modal.open(
         `
         <div class="modal-header">
           <div class="modal-title text-high">Deal Tercapai!</div>
         </div>
-        <div class="kpi-tile neg-bubble happy" style="padding:10px;">
-          <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealState.sellerName}: "Siap bos, bungkus bawa ke bengkel!"</strong>
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;margin-bottom:10px;">
+          <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealState.sellerName}: "Siap bos, mau dikirim atau dibawa sendiri?"</strong>
           <div class="panel-sub">${dealState.vehicleName} berhasil Anda beli seharga <strong class="text-high">${formatIDR(dealState.finalPrice)}</strong>.</div>
+        </div>
+        <div class="menu-row-2">
+          <button type="button" class="btn btn-primary" id="ins-deliver-ws">Kirim ke Bengkel</button>
+          <button type="button" class="btn btn-info" id="ins-deliver-drive">${renderIcon('wheel', 14)}<span>Kendarai ke Bengkel</span></button>
         </div>
       `,
         handleCloseCleanup,
         { dockSide: true },
       );
+      card.querySelector('#ins-deliver-ws')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onPurchased('workshop');
+      });
+      card.querySelector('#ins-deliver-drive')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onPurchased('drive_home');
+      });
       return;
     }
 

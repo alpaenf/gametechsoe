@@ -222,7 +222,10 @@ export class GameSession {
       .filter((v) => v.listed);
 
     for (const v of listedShowroom) {
-      if (this.showroom.generateOfferForVehicle(v, false)) {
+      const generated = v.listedOnline
+        ? this.showroom.generateOnlineOfferForVehicle(v)
+        : this.showroom.generateOfferForVehicle(v, false);
+      if (generated) {
         newOffersCount += 1;
       }
     }

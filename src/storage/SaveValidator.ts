@@ -76,6 +76,7 @@ function normalizeVehicle(raw: unknown): Vehicle | null {
     invested: Math.max(0, Number(raw.invested) || 0),
     askingPrice: Math.max(0, Number(raw.askingPrice) || 0),
     listed: Boolean(raw.listed),
+    listedOnline: Boolean(raw.listedOnline),
     isJunkyard: Boolean(raw.isJunkyard),
   };
 }
@@ -221,6 +222,7 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
           patience: clamp(Number(o.patience) || 2, 1, 5),
           day: Math.max(1, Number(o.day) || Math.floor(day)),
           note: typeof o.note === 'string' ? o.note : '',
+          isOnlineOrder: Boolean(o.isOnlineOrder),
         }))
     : [];
 

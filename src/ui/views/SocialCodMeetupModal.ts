@@ -22,7 +22,7 @@ export function openSocialCodMeetupModal(
   session: GameSession,
   sfx: SoundEngine,
   modal: ModalManager,
-  onCompleted: () => void,
+  onCompleted: (mode?: 'workshop' | 'drive_home') => void,
   hooks: SocialCodModalHooks = {},
 ): void {
   let dealDone: { sellerName: string; vehicleName: string; price: number } | null = null;
@@ -34,19 +34,33 @@ export function openSocialCodMeetupModal(
         'Serah terima selesai, selamat merawat unitnya!',
         'happy',
       );
-      modal.open(
+      const dealCard = modal.open(
         `
         <div class="modal-header">
           <div class="modal-title text-high">COD Medsos Berhasil!</div>
         </div>
-        <div class="kpi-tile neg-bubble happy" style="padding:10px;">
+        <div class="kpi-tile neg-bubble happy" style="padding:10px;margin-bottom:10px;">
           <strong style="display:block;font-size:13px;margin-bottom:3px;">${dealDone.sellerName}: "Serah terima selesai, terima kasih!"</strong>
-          <div class="panel-sub">${dealDone.vehicleName} dibawa ke Bengkel seharga <strong class="text-high">${formatIDR(dealDone.price)}</strong>.</div>
+          <div class="panel-sub">${dealDone.vehicleName} resmi dibeli seharga <strong class="text-high">${formatIDR(dealDone.price)}</strong>.</div>
+        </div>
+        <div class="menu-row-2">
+          <button type="button" class="btn btn-primary" id="codm-deliver-ws">Kirim ke Bengkel</button>
+          <button type="button" class="btn btn-info" id="codm-deliver-drive">${renderIcon('wheel', 14)}<span>Kendarai ke Bengkel</span></button>
         </div>
       `,
         hooks.onClosed,
         { dockSide: true },
       );
+      dealCard.querySelector('#codm-deliver-ws')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onCompleted('workshop');
+      });
+      dealCard.querySelector('#codm-deliver-drive')?.addEventListener('click', () => {
+        sfx.play('click');
+        modal.close();
+        onCompleted('drive_home');
+      });
       return;
     }
 
@@ -154,10 +168,6 @@ export function openSocialCodMeetupModal(
       hooks.onMoodChange?.('happy');
       sfx.play('cash');
       renderModal();
-      window.setTimeout(() => {
-        modal.close();
-        onCompleted();
-      }, 900);
     });
 
     root.querySelector('#codm-cancel')?.addEventListener('click', () => {
