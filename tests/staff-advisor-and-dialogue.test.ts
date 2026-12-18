@@ -69,6 +69,10 @@ describe('Interactive Staff Consultation & Foundational Repair Proposals (Ya / T
     expect(session.staffAdvisor.executeProposal(salesProp).success).toBe(true);
     expect(unit.location).toBe('showroom');
 
+    // Once all vehicles are in Showroom, mechanic & detailer no longer suggest workshop repairs
+    expect(session.staffAdvisor.buildProposal('staff_mechanic', 0).hasAction).toBe(false);
+    expect(session.staffAdvisor.buildProposal('staff_detailer', 0).hasAction).toBe(false);
+
     // Photographer boosts asking price
     const priceBefore = unit.askingPrice;
     const photoProp = session.staffAdvisor.buildProposal('staff_photographer', 0);

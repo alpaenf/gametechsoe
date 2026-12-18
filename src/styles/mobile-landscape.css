@@ -534,6 +534,8 @@
   max-width: min(440px, 88vw);
   max-height: 84dvh;
   overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
   background: var(--surface-panel);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
@@ -543,8 +545,24 @@
   gap: 10px;
 }
 
+.modal-card > * {
+  min-width: 0;
+}
+
+.modal-card .btn {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.modal-card .menu-row-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
 .modal-card.dock-side {
-  max-width: min(355px, 47vw);
+  max-width: min(370px, 47vw);
   max-height: calc(100dvh - 18px);
 }
 

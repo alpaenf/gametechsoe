@@ -52,8 +52,8 @@ export function openStaffConsultModal(
           <strong style="display:block;font-size:13px;margin-bottom:3px;">${lastReply.title}</strong>
           <div class="panel-sub" style="line-height:1.45;">"${lastReply.message}"</div>
         </div>
-        <div style="display:flex;gap:6px;">
-          <button type="button" class="btn btn-info" id="sc-again" style="flex:1;">Cek Saran Lain</button>
+        <div class="menu-row-2">
+          <button type="button" class="btn btn-info" id="sc-again">Cek Saran Lain</button>
           <button type="button" class="btn btn-primary" id="sc-done">Selesai</button>
         </div>
       `,
@@ -119,8 +119,8 @@ export function openStaffConsultModal(
         ${
           prop.hasAction
             ? `
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="btn btn-emerald" id="sc-yes" style="flex:1;" ${!prop.canAfford ? 'disabled' : ''}>
+          <div class="menu-row-2">
+            <button type="button" class="btn btn-emerald" id="sc-yes" ${!prop.canAfford ? 'disabled' : ''}>
               ${prop.acceptLabel}
             </button>
             <button type="button" class="btn btn-dark" id="sc-no">

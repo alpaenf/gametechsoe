@@ -131,10 +131,7 @@ export class StaffAdvisorService {
     if (staffId === 'staff_mechanic' || staffId === 'staff_detailer') {
       const isDetailer = staffId === 'staff_detailer';
       const priorityList = isDetailer ? DETAILER_ORDER : FOUNDATIONAL_ORDER;
-      const units = [
-        ...state.vehicles.filter((v) => v.location === 'workshop'),
-        ...state.vehicles.filter((v) => v.location === 'showroom'),
-      ];
+      const units = state.vehicles.filter((v) => v.location === 'workshop');
 
       const candidates: Array<{
         v: Vehicle;
@@ -166,10 +163,10 @@ export class StaffAdvisorService {
         return {
           ...base,
           speechMessage: isDetailer
-            ? 'Semua unit di Bengkel dan Showroom sudah kinclong terawat, Bos!'
-            : 'Semua komponen mendasar kendaraan di Bengkel sudah beres, Bos!',
-          proposalTitle: 'Belum Ada Perbaikan Mendesak',
-          proposalDetail: 'Beli unit baru di Pasar Mobil atau Lapak Rongsok untuk direstorasi.',
+            ? 'Semua unit di Bengkel sudah bersih mengilap, Bos!'
+            : 'Semua unit di Bengkel sudah beres, Bos! Kalau ada unit baru masuk Bengkel, langsung saya cek.',
+          proposalTitle: 'Belum Ada Perbaikan di Bengkel',
+          proposalDetail: 'Tidak ada kendaraan di Bengkel yang perlu diperbaiki saat ini.',
           cost: 0,
           canAfford: true,
           hasAction: false,
