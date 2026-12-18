@@ -106,6 +106,14 @@ export function renderWorkshopView(
   const prevFinishLabel = vehicle.finish === 'matte' ? 'Matte' : 'Glossy';
 
   const prevScroll = stage.querySelector<HTMLElement>('.panel-scroll')?.scrollTop ?? 0;
+  const hasMechanic = session.staff.hasStaff('staff_mechanic');
+  const mechPriority = hasMechanic
+    ? session.staffAdvisor.getFoundationalPriorityComponent(vehicle)
+    : null;
+  const mechQuote = mechPriority
+    ? session.workshop.getRepairQuote(vehicle, mechPriority.key)
+    : null;
+  const mechCanAfford = mechQuote ? state.balance >= mechQuote.totalCost : false;
 
   stage.innerHTML = `
     <section class="side-panel">
@@ -131,15 +139,42 @@ export function renderWorkshopView(
 
         <div class="panel-sub" style="margin-bottom:8px;">Pilih komponen di bawah untuk perbaikan atau pengecatan:</div>
 
+        ${
+          mechPriority && mechQuote
+            ? `
+          <div class="kpi-tile" style="padding:9px 11px;margin-bottom:10px;border-left:3px solid var(--accent-primary);background:rgba(245,158,11,0.12);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong style="font-size:12px;color:#fcd34d;">Saran Mekanik (Mas Eko):</strong>
+              <span class="pill-tag text-mid">Prioritas Mendasar</span>
+            </div>
+            <div class="panel-sub" style="margin-top:3px;font-size:11.5px;line-height:1.4;">
+              "Untuk unit ini, bereskan dulu <strong>${mechQuote.label}</strong> (${mechPriority.currentVal}%) — estimasi <strong>${formatIDR(mechQuote.totalCost)}</strong>."
+            </div>
+            <div style="display:flex;gap:6px;margin-top:7px;">
+              <button type="button" class="btn btn-emerald" id="ws-mech-yes" style="flex:1;min-height:34px;font-size:11.5px;" ${!mechCanAfford || viewState.isRepairing ? 'disabled' : ''}>
+                ${mechCanAfford ? `Ya, Ikuti Saran (${formatIDR(mechQuote.totalCost)})` : 'Saldo Kurang'}
+              </button>
+              <button type="button" class="btn" id="ws-mech-no" style="min-height:34px;font-size:11.5px;">
+                Tidak, Pilih Manual
+              </button>
+            </div>
+          </div>
+        `
+            : hasMechanic
+              ? `<div class="kpi-tile" style="padding:8px 10px;margin-bottom:10px;font-size:11.5px;color:#6ee7b7;">Mekanik Mas Eko: Semua komponen mendasar pada unit ini sudah beres (&gt;=95%)!</div>`
+              : `<div class="panel-sub" style="margin-bottom:8px;font-size:11px;color:var(--text-secondary);">Tip: Rekrut Mekanik agar dibantu menentukan urutan perbaikan paling mendasar.</div>`
+        }
+
         <div>
           ${comps
             .map((c) => {
               const val = vehicle.cond[c.key] ?? 50;
               const tier = getConditionTier(val);
+              const isMechPick = mechPriority?.key === c.key;
               return `
                 <button type="button" class="comp-row ${validComp === c.key ? 'selected' : ''}" data-comp="${c.key}">
                   <div style="display:flex;justify-content:space-between;width:100%;font-size:13px;font-weight:700;">
-                    <span>${c.label}</span>
+                    <span>${c.label} ${isMechPick ? '<span class="pill-tag text-mid" style="margin-left:5px;font-size:9.5px;">Saran Mekanik</span>' : ''}</span>
                     <span class="text-${tier}">${val}%</span>
                   </div>
                   <div class="bar-track"><div class="bar-fill ${tier}" style="width:${val}%"></div></div>
@@ -279,6 +314,28 @@ export function renderWorkshopView(
       sfx.play('click');
       callbacks.onSelectFinish(fin);
     });
+  });
+
+  stage.querySelector('#ws-mech-no')?.addEventListener('click', () => {
+    sfx.play('click');
+    stage.querySelector<HTMLElement>('.comp-row')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  stage.querySelector('#ws-mech-yes')?.addEventListener('click', () => {
+    if (!mechPriority || !mechQuote || viewState.isRepairing) return;
+    if (session.workshop.repairComponent(vehicle.id, mechPriority.key)) {
+      session.staff.recordWork('staff_mechanic');
+      const afterVal =
+        mechPriority.key === 'paint' || mechPriority.key === 'clean'
+          ? 100
+          : clamp(mechPriority.currentVal + mechQuote.gain + scannerBonus, 0, 100);
+      viewState.selectedComponent = mechPriority.key;
+      viewState.lastResultNote = `Saran Mekanik Dikerjakan: ${mechQuote.label} ${mechPriority.currentVal}% → ${afterVal}%`;
+      sfx.play(mechPriority.key === 'paint' ? 'paint' : mechPriority.key === 'clean' ? 'clean' : 'repair');
+      callbacks.onRepairDone({ vehicleId: vehicle.id, component: mechPriority.key });
+    } else {
+      sfx.play('error');
+    }
   });
 
   stage.querySelector('#ws-do-repair')?.addEventListener('click', () => {

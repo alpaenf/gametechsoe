@@ -13,6 +13,7 @@ import type {
 } from '@/core/Types';
 import { calcOverallCondition } from '@/economy/ValuationService';
 import { pickDeterministicMarketSeller } from '@/marketplace/MarketplaceService';
+import { STAFF_ROLES } from '@/systems/StaffService';
 import { clamp, formatIDR } from '@/utils/format';
 import {
   animateAnimal,
@@ -129,6 +130,16 @@ export type InteractionTarget =
       id: string;
       listingId: string;
       vehicleId: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      kind: 'staff_npc';
+      id: string;
+      staffId: StaffId;
       label: string;
       actionText: string;
       x: number;
@@ -1728,7 +1739,7 @@ export class WorldSceneManager {
           pantsColor: 0x0f172a, hairStyle: 'short', clothing: 'suit',
           tieColor: 0x38bdf8, glasses: true, accessory: 'clipboard', hatColor: null,
         },
-        spot: { x: -4.2, z: -10.2, ry: 0 },
+        spot: { x: -5.8, z: -9.2, ry: 0.35 },
       },
       {
         id: 'staff_stock_manager',
@@ -1781,6 +1792,23 @@ export class WorldSceneManager {
         x: rig.root.position.x,
         z: rig.root.position.z,
         ry: rig.root.rotation.y,
+      });
+
+      const roleCfg = STAFF_ROLES.find((r) => r.id === profile.id);
+      const targetId = `staff:${profile.id}`;
+      const displayName = roleCfg ? `${roleCfg.name} · ${roleCfg.role}` : profile.id;
+      this.negotiableNpcsById.set(targetId, rig);
+      this.npcNamesById.set(targetId, displayName);
+      pushNpcCollider(rig.root.position.x, rig.root.position.z);
+      this.targets.push({
+        kind: 'staff_npc',
+        id: targetId,
+        staffId: profile.id,
+        label: displayName,
+        actionText: roleCfg ? `Tanya Saran ${roleCfg.name}` : 'Konsultasi Staf',
+        x: rig.root.position.x,
+        z: rig.root.position.z,
+        radius: 3.5,
       });
     }
 

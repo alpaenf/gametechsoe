@@ -17,6 +17,7 @@ import { ShowroomService } from '@/showroom/ShowroomService';
 import { SocialCodService } from '@/social/SocialCodService';
 import { ProgressionService } from '@/systems/ProgressionService';
 import { rollDailyMarketEvent } from '@/systems/DailyNewsService';
+import { StaffAdvisorService } from '@/systems/StaffAdvisorService';
 import { StaffService } from '@/systems/StaffService';
 import { InspectionService } from '@/vehicles/InspectionService';
 import { SparepartService } from '@/workshop/SparepartService';
@@ -39,6 +40,7 @@ export class GameSession {
   readonly junkyard: JunkyardService;
   readonly spareparts: SparepartService;
   readonly staff: StaffService;
+  readonly staffAdvisor: StaffAdvisorService;
   readonly workshop: WorkshopService;
   readonly showroom: ShowroomService;
   readonly negotiation: NegotiationService;
@@ -94,6 +96,15 @@ export class GameSession {
       this.bus,
     );
     this.showroom = new ShowroomService(this.store, this.staff, this.bus);
+    this.staffAdvisor = new StaffAdvisorService(
+      this.store,
+      this.economy,
+      this.inventory,
+      this.workshop,
+      this.spareparts,
+      this.showroom,
+      this.staff,
+    );
     this.negotiation = new NegotiationService(
       this.store,
       this.economy,

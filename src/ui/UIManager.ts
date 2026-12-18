@@ -56,6 +56,7 @@ import { openNegotiationModal } from '@/ui/views/NegotiationModal';
 import { openNeighborhoodOfferModal } from '@/ui/views/NeighborhoodOfferModal';
 import { openSettingsModal } from '@/ui/views/SettingsModal';
 import { openSocialCodMeetupModal } from '@/ui/views/SocialCodMeetupModal';
+import { openStaffConsultModal } from '@/ui/views/StaffConsultModal';
 import { renderShowroomView } from '@/ui/views/ShowroomView';
 import {
   renderSparepartStoreView,
@@ -1357,6 +1358,29 @@ export class UIManager {
       openJunkyardModal(t.listingId, this.session, this.sfx, this.modal, () => {
         this.worldScene.teleportPlayerTo('workshop');
         this.navigate('explore');
+      });
+      return;
+    }
+
+    if (t.kind === 'staff_npc') {
+      this.worldScene.startNegotiationFocus(t.id, 'talking');
+      openStaffConsultModal(t.staffId, this.session, this.sfx, this.modal, {
+        onMoodChange: (mood) => this.worldScene.setNegotiationMood(mood),
+        onSpeechChange: (name, msg, mood) =>
+          this.worldScene.setNegotiationSpeech(t.id, name, msg, mood),
+        onExecuted: (prop) => {
+          if (prop.vehicleId && prop.componentKey) {
+            const effKind =
+              prop.componentKey === 'paint'
+                ? 'paint'
+                : prop.componentKey === 'clean'
+                  ? 'clean'
+                  : 'repair';
+            this.worldScene.triggerWorkshopEffect(prop.vehicleId, effKind, prop.componentKey);
+          }
+          this.renderActiveView();
+        },
+        onClosed: () => this.worldScene.stopNegotiationFocus(),
       });
       return;
     }
