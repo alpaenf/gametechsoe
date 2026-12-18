@@ -138,6 +138,15 @@ export type InteractionTarget =
       radius: number;
     }
   | {
+      kind: 'tow_truck_parked';
+      id: string;
+      label: string;
+      actionText: string;
+      x: number;
+      z: number;
+      radius: number;
+    }
+  | {
       kind: 'staff_npc';
       id: string;
       staffId: StaffId;
@@ -727,6 +736,7 @@ export class WorldSceneManager {
     if (tow.manualDrive && this.drive.activeVehicleId === TOW_TRUCK_PSEUDO_VEHICLE.id) {
       this.drivenCategory = null;
       this.drive.exitVehicle();
+      this.parkedOverrides.delete(TOW_TRUCK_PSEUDO_VEHICLE.id);
       resetCharacterPose(this.player.rig);
       this.player.setVisibleMesh(
         this.exploreMode && this.cameraRig.mode === 'third_person',
@@ -1164,7 +1174,7 @@ export class WorldSceneManager {
   }
 
   exitDrivenVehicle(): void {
-    if (this.drive.activeVehicleId === TOW_TRUCK_PSEUDO_VEHICLE.id) {
+    if (this.activeTowDelivery?.manualDrive && this.drive.activeVehicleId === TOW_TRUCK_PSEUDO_VEHICLE.id) {
       this.finishTowDelivery(false);
       return;
     }
@@ -1177,19 +1187,30 @@ export class WorldSceneManager {
     this.drivenCategory = null;
     resetCharacterPose(this.player.rig);
 
-    const mesh = this.vehicleMeshesById.get(vid);
+    const mesh =
+      vid === TOW_TRUCK_PSEUDO_VEHICLE.id
+        ? this.world.towTruckGroup
+        : this.vehicleMeshesById.get(vid);
     if (mesh) {
       const px = this.drive.position.x;
       const pz = this.drive.position.z;
-      const inWorkshopApron = px >= -24 && px <= 3.5 && pz >= -15.5 && pz <= 1.2;
+      const inWorkshopApron = px >= -24 && px <= 4.6 && pz >= -15.5 && pz <= 1.2;
       if (inWorkshopApron) {
         this.parkedOverrides.delete(vid);
+        if (vid === TOW_TRUCK_PSEUDO_VEHICLE.id) {
+          mesh.position.set(TOW_TRUCK_HOME_SPOT.x, 0, TOW_TRUCK_HOME_SPOT.z);
+          mesh.rotation.set(0, TOW_TRUCK_HOME_SPOT.ry, 0);
+        }
       } else {
         this.parkedOverrides.set(vid, {
           x: px,
           z: pz,
           ry: this.drive.heading,
         });
+      }
+      if (vid === TOW_TRUCK_PSEUDO_VEHICLE.id) {
+        const cabDriver = mesh.userData.cabDriverGroup as THREE.Group | undefined;
+        if (cabDriver) cabDriver.visible = false;
       }
       const rig = mesh.userData.rig as VehiclePartsRig | undefined;
       if (rig && rig.hasDoors) {
@@ -1717,7 +1738,9 @@ export class WorldSceneManager {
       Boolean(this.activeTowDelivery) || state.upgrades.includes('tow_truck');
     const cabDriver = this.world.towTruckGroup.userData.cabDriverGroup as THREE.Group | undefined;
     if (cabDriver) {
-      cabDriver.visible = Boolean(this.activeTowDelivery);
+      cabDriver.visible =
+        Boolean(this.activeTowDelivery) ||
+        this.drive.activeVehicleId === TOW_TRUCK_PSEUDO_VEHICLE.id;
     }
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
@@ -2063,6 +2086,46 @@ export class WorldSceneManager {
         });
       });
     });
+
+    // 3B. Parked Mobil Derek (Freely Drivable anytime once purchased)
+    if (state.upgrades.includes('tow_truck') && !this.activeTowDelivery) {
+      const towSpot =
+        this.parkedOverrides.get(TOW_TRUCK_PSEUDO_VEHICLE.id) ?? TOW_TRUCK_HOME_SPOT;
+      if (this.drive.activeVehicleId !== TOW_TRUCK_PSEUDO_VEHICLE.id) {
+        this.world.towTruckGroup.position.set(towSpot.x, 0, towSpot.z);
+        this.world.towTruckGroup.rotation.set(0, towSpot.ry, 0);
+      }
+      this.ownedVehiclesById.set(
+        TOW_TRUCK_PSEUDO_VEHICLE.id,
+        TOW_TRUCK_PSEUDO_VEHICLE,
+      );
+      this.vehicleMeshesById.set(
+        TOW_TRUCK_PSEUDO_VEHICLE.id,
+        this.world.towTruckGroup,
+      );
+
+      const rotated = Math.abs(Math.sin(towSpot.ry)) > 0.6;
+      const halfW = 1.25;
+      const halfD = 2.95;
+      const towBox: AABB2D = {
+        minX: towSpot.x - (rotated ? halfD : halfW),
+        maxX: towSpot.x + (rotated ? halfD : halfW),
+        minZ: towSpot.z - (rotated ? halfW : halfD),
+        maxZ: towSpot.z + (rotated ? halfW : halfD),
+      };
+      this.dynamicColliders.push(towBox);
+      this.vehicleCollidersById.set(TOW_TRUCK_PSEUDO_VEHICLE.id, towBox);
+
+      this.targets.push({
+        kind: 'tow_truck_parked',
+        id: TOW_TRUCK_PSEUDO_VEHICLE.id,
+        label: 'Mobil Derek Bengkel',
+        actionText: 'Kemudikan Mobil Derek',
+        x: towSpot.x,
+        z: towSpot.z,
+        radius: 4.3,
+      });
+    }
 
     // 4. Static NPCs & Hired Staff
     const partsClerk = createCharacterRig({
@@ -3338,15 +3401,19 @@ export class WorldSceneManager {
             this.driveCollidersScratch,
             this.world.worldBounds,
           );
-          const isManualTow =
-            this.activeTowDelivery?.manualDrive &&
-            drivenId === TOW_TRUCK_PSEUDO_VEHICLE.id;
-          const mesh = isManualTow
+          const isTowTruck = drivenId === TOW_TRUCK_PSEUDO_VEHICLE.id;
+          const mesh = isTowTruck
             ? this.world.towTruckGroup
             : this.isTestDrivingFlag
               ? this.testDriveMesh
               : this.vehicleMeshesById.get(drivenId);
           const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
+          if (isTowTruck && mesh) {
+            const cabDriver = mesh.userData.cabDriverGroup as THREE.Group | undefined;
+            if (cabDriver) {
+              cabDriver.visible = this.cameraRig.mode === 'third_person';
+            }
+          }
           const speedRatio = clamp(
             Math.abs(this.drive.speed) / Math.max(1, this.drive.maxSpeed),
             0,
@@ -3354,7 +3421,7 @@ export class WorldSceneManager {
           );
           if (mesh) {
             mesh.position.copy(this.drive.position);
-            if (isManualTow) {
+            if (isTowTruck) {
               mesh.position.y = 0;
             } else {
               mesh.position.y += Math.sin(elapsed * 18) * speedRatio * 0.018;
@@ -3410,7 +3477,7 @@ export class WorldSceneManager {
             dt,
             this.drive.position,
             this.drive.heading,
-            isManualTow ? TOW_TRUCK_COCKPIT_OFFSET : rig?.cockpitViewOffset,
+            isTowTruck ? TOW_TRUCK_COCKPIT_OFFSET : rig?.cockpitViewOffset,
           );
         } else if (this.interiorInspectVehicleId) {
           const mesh = this.vehicleMeshesById.get(this.interiorInspectVehicleId);

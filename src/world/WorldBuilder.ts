@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VehiclePartsRig } from '@/scenes/VehicleMeshFactory';
 
 export interface AABB2D {
   minX: number;
@@ -609,41 +610,294 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 3.6, 1.0, 1.0, sidewalkMat, -6.5, 0.5, -14.2, true); // workbench
   addBlock(root, 0.8, 0.45, 0.5, redMat, -5.8, 1.22, -14.2); // bench grinder
 
-  // === ZONE 1C: MOBIL DEREK (3D FLATBED TOW TRUCK STAYING IN FRONT OF BENGKEL, VISIBLE WHEN PURCHASED) ===
+  // === ZONE 1C: MOBIL DEREK HD (Articulated Doors, Hood, Crane Boom, Winch, Hook, Headlights/Taillights & Interior) ===
   const towTruckGroup = new THREE.Group();
   towTruckGroup.position.set(TOW_TRUCK_HOME_SPOT.x, 0, TOW_TRUCK_HOME_SPOT.z);
-  addBlock(towTruckGroup, 2.1, 0.26, 5.4, darkTrimMat, 0, 0.55, 0); // Chassis
-  addBlock(towTruckGroup, 2.12, 1.2, 1.55, stripeMat, 0, 1.25, 1.75); // Yellow-amber cab
-  addBlock(towTruckGroup, 1.85, 0.58, 0.08, glassMat, 0, 1.48, 2.52); // Windshield
+
+  const towPaintMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.28,
+    metalness: 0.35,
+  });
+  const towBedMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.48,
+    metalness: 0.6,
+  });
+  const towHeadlightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfef08a,
+    emissiveIntensity: 0.42,
+    roughness: 0.15,
+  });
+  const towBrakeMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.32,
+    roughness: 0.25,
+  });
+  const towReverseMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.18,
+    roughness: 0.25,
+  });
+  const towLeftSignalMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.22,
+    roughness: 0.28,
+  });
+  const towRightSignalMat = towLeftSignalMat.clone();
+
+  // Chassis frame rails, side toolboxes, fuel tank & heavy front/rear bumpers
+  addBlock(towTruckGroup, 1.92, 0.22, 5.45, darkTrimMat, 0, 0.54, -0.05);
+  addBlock(towTruckGroup, 2.26, 0.28, 0.34, darkTrimMat, 0, 0.54, 2.72); // Heavy front steel bumper
+  addBlock(towTruckGroup, 0.65, 0.18, 0.05, whiteMat, 0, 0.5, 2.9); // Front license plate
+  addBlock(towTruckGroup, 2.22, 0.26, 0.3, darkTrimMat, 0, 0.52, -2.72); // Rear steel bumper
+  addBlock(towTruckGroup, 0.34, 0.26, 0.92, chromeMat, 0.88, 0.46, 0.35); // Side chrome fuel tank
+  addBlock(towTruckGroup, 0.34, 0.3, 0.98, towPaintMat, -0.88, 0.46, 0.35); // Diamond side toolbox
+  addBlock(towTruckGroup, 0.18, 0.08, 0.82, chromeMat, 1.12, 0.38, 1.48); // Cab side step L
+  addBlock(towTruckGroup, 0.18, 0.08, 0.82, chromeMat, -1.12, 0.38, 1.48); // Cab side step R
+
+  // Headlights, front amber turn signals, fog lights, grille & rear brake/reverse clusters
+  addBlock(towTruckGroup, 0.36, 0.18, 0.08, towHeadlightMat, -0.78, 0.82, 2.68);
+  addBlock(towTruckGroup, 0.36, 0.18, 0.08, towHeadlightMat, 0.78, 0.82, 2.68);
+  addBlock(towTruckGroup, 0.18, 0.14, 0.08, towRightSignalMat, -0.98, 0.82, 2.66);
+  addBlock(towTruckGroup, 0.18, 0.14, 0.08, towLeftSignalMat, 0.98, 0.82, 2.66);
+  addBlock(towTruckGroup, 0.22, 0.1, 0.06, towHeadlightMat, -0.68, 0.52, 2.9); // Bumper fog L
+  addBlock(towTruckGroup, 0.22, 0.1, 0.06, towHeadlightMat, 0.68, 0.52, 2.9); // Bumper fog R
+  addBlock(towTruckGroup, 0.98, 0.38, 0.08, darkTrimMat, 0, 0.84, 2.68); // Front radiator grille
+  for (let gx = -0.36; gx <= 0.36; gx += 0.18) {
+    addBlock(towTruckGroup, 0.05, 0.34, 0.1, chromeMat, gx, 0.84, 2.7);
+  }
+  addBlock(towTruckGroup, 0.34, 0.14, 0.07, towBrakeMat, -0.82, 0.66, -2.86); // Rear taillight R
+  addBlock(towTruckGroup, 0.34, 0.14, 0.07, towBrakeMat, 0.82, 0.66, -2.86); // Rear taillight L
+  addBlock(towTruckGroup, 0.18, 0.12, 0.07, towReverseMat, -0.52, 0.66, -2.86);
+  addBlock(towTruckGroup, 0.18, 0.12, 0.07, towReverseMat, 0.52, 0.66, -2.86);
+
+  // Engine Bay + Hinged Snout Hood (`hoodPivot` opens upward for inspection)
+  addBlock(towTruckGroup, 2.12, 0.42, 0.68, towPaintMat, 0, 0.86, 2.3);
+  addBlock(towTruckGroup, 0.72, 0.36, 0.48, darkTrimMat, 0, 0.96, 2.28); // Engine block
+  addBlock(towTruckGroup, 0.46, 0.12, 0.34, chromeMat, 0, 1.14, 2.28); // Chrome valve cover
+  addBlock(towTruckGroup, 0.16, 0.14, 0.16, blueMat, -0.45, 1.05, 2.26); // Coolant tank
+  const towHoodPivot = new THREE.Group();
+  towHoodPivot.position.set(0, 1.18, 1.98);
+  addBlock(towHoodPivot, 2.04, 0.1, 0.68, towPaintMat, 0, 0.02, 0.32);
+  addBlock(towHoodPivot, 0.75, 0.04, 0.46, darkTrimMat, 0, 0.07, 0.32); // Hood vent scoop
+  towTruckGroup.add(towHoodPivot);
+
+  // HD Cab Structure + Interior Seats, Dashboard, Speedometer & Steering Wheel + Roof Strobes
+  addBlock(towTruckGroup, 2.1, 0.1, 1.12, darkTrimMat, 0, 0.68, 1.44); // Cab floor
+  addBlock(towTruckGroup, 2.12, 1.32, 0.12, towPaintMat, 0, 1.34, 0.9); // Rear bulkhead
+  addBlock(towTruckGroup, 1.65, 0.46, 0.06, glassMat, 0, 1.56, 0.91); // Rear cab window
+  addBlock(towTruckGroup, 2.14, 0.12, 1.18, towPaintMat, 0, 2.04, 1.46); // Cab roof
+  addBlock(towTruckGroup, 0.14, 0.74, 0.14, towPaintMat, -1.0, 1.64, 1.96); // A-pillar R
+  addBlock(towTruckGroup, 0.14, 0.74, 0.14, towPaintMat, 1.0, 1.64, 1.96); // A-pillar L
+  addBlock(towTruckGroup, 1.88, 0.64, 0.07, glassMat, 0, 1.62, 1.98); // Front windshield
+  addBlock(towTruckGroup, 1.96, 0.32, 0.36, darkTrimMat, 0, 1.08, 1.78); // Interior dashboard
+  addBlock(towTruckGroup, 0.56, 0.34, 0.46, darkTrimMat, 0.42, 0.92, 1.34); // Driver seat base
+  addBlock(towTruckGroup, 0.52, 0.56, 0.14, darkTrimMat, 0.42, 1.24, 1.14); // Driver backrest
+  addBlock(towTruckGroup, 0.56, 0.34, 0.46, darkTrimMat, -0.42, 0.92, 1.34); // Passenger seat
+  addBlock(towTruckGroup, 0.52, 0.56, 0.14, darkTrimMat, -0.42, 1.24, 1.14);
+
+  const towGaugeDial = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 0.04, 14),
+    darkTrimMat,
+  );
+  towGaugeDial.rotation.x = Math.PI / 2;
+  towGaugeDial.position.set(0.36, 1.24, 1.6);
+  towTruckGroup.add(towGaugeDial);
+  const towSpeedNeedlePivot = new THREE.Group();
+  towSpeedNeedlePivot.position.set(0.36, 1.24, 1.57);
+  addBlock(towSpeedNeedlePivot, 0.02, 0.08, 0.02, redMat, 0, 0.035, 0);
+  towTruckGroup.add(towSpeedNeedlePivot);
+
+  const towSteerWheelPivot = new THREE.Group();
+  towSteerWheelPivot.position.set(0.38, 1.2, 1.52);
+  towSteerWheelPivot.rotation.x = -0.35;
+  const towWheelRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.14, 0.022, 8, 16),
+    darkTrimMat,
+  );
+  towSteerWheelPivot.add(towWheelRim);
+  addBlock(towSteerWheelPivot, 0.24, 0.03, 0.03, chromeMat, 0, 0, 0);
+  towTruckGroup.add(towSteerWheelPivot);
+
+  // Articulated Left & Right Cab Doors with glass windows, chrome handles & side wing mirrors
+  const buildTowCabDoor = (side: 1 | -1) => {
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(side * 1.04, 0.72, 1.94);
+    const doorCenterZ = -0.48;
+    addBlock(doorPivot, 0.08, 0.62, 0.96, towPaintMat, 0, 0.31, doorCenterZ);
+    addBlock(doorPivot, 0.09, 0.08, 0.94, darkTrimMat, side * 0.01, 0.28, doorCenterZ); // Side trim strip
+    addBlock(doorPivot, 0.06, 0.05, 0.16, chromeMat, side * 0.04, 0.48, doorCenterZ - 0.28); // Chrome handle
+    addBlock(doorPivot, 0.04, 0.46, 0.8, glassMat, 0, 0.85, doorCenterZ); // Door window glass
+    addBlock(doorPivot, 0.08, 0.09, 0.96, towPaintMat, 0, 1.12, doorCenterZ); // Upper window frame
+    addBlock(doorPivot, 0.08, 0.48, 0.09, towPaintMat, 0, 0.86, doorCenterZ - 0.43); // B-pillar edge
+    addBlock(doorPivot, 0.22, 0.05, 0.05, darkTrimMat, side * 0.12, 0.64, doorCenterZ + 0.34); // Mirror arm
+    addBlock(doorPivot, 0.08, 0.22, 0.12, darkTrimMat, side * 0.23, 0.72, doorCenterZ + 0.34); // Side mirror housing
+    addBlock(doorPivot, 0.03, 0.18, 0.09, chromeMat, side * 0.22, 0.72, doorCenterZ + 0.3); // Mirror glass
+    towTruckGroup.add(doorPivot);
+    return doorPivot;
+  };
+  const towLeftDoorPivot = buildTowCabDoor(1);
+  const towRightDoorPivot = buildTowCabDoor(-1);
+
   const cabDriverGroup = new THREE.Group();
   const cabDriverSkin = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.75 });
-  addBlock(cabDriverGroup, 0.46, 0.45, 0.34, emeraldMat, 0, 1.15, 1.82); // Driver torso inside cab
-  addBlock(cabDriverGroup, 0.34, 0.34, 0.34, cabDriverSkin, 0, 1.54, 1.82); // Driver head
-  addBlock(cabDriverGroup, 0.38, 0.14, 0.38, darkTrimMat, 0, 1.72, 1.82); // Driver cap
+  addBlock(cabDriverGroup, 0.44, 0.42, 0.3, emeraldMat, 0.38, 1.15, 1.38); // Seated driver torso behind steering wheel
+  addBlock(cabDriverGroup, 0.32, 0.32, 0.32, cabDriverSkin, 0.38, 1.52, 1.38);
+  addBlock(cabDriverGroup, 0.36, 0.12, 0.36, darkTrimMat, 0.38, 1.7, 1.38);
   cabDriverGroup.visible = false;
   towTruckGroup.add(cabDriverGroup);
-  addBlock(towTruckGroup, 1.2, 0.16, 0.24, stripeMat, 0, 1.96, 1.75); // Roof lightbar
-  const strobeGeo = new THREE.BoxGeometry(0.35, 0.18, 0.26);
-  const strobeL = new THREE.Mesh(strobeGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }));
-  strobeL.position.set(-0.38, 1.98, 1.75);
-  const strobeR = new THREE.Mesh(strobeGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }));
-  strobeR.position.set(0.38, 1.98, 1.75);
+
+  // Dual Roof Lightbar Strobe Beacons
+  addBlock(towTruckGroup, 1.35, 0.1, 0.28, chromeMat, 0, 2.13, 1.52);
+  const strobeGeo = new THREE.BoxGeometry(0.36, 0.18, 0.24);
+  const strobeL = new THREE.Mesh(
+    strobeGeo,
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }),
+  );
+  strobeL.position.set(-0.42, 2.24, 1.52);
+  const strobeR = new THREE.Mesh(
+    strobeGeo,
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }),
+  );
+  strobeR.position.set(0.42, 2.24, 1.52);
   towTruckGroup.add(strobeL, strobeR);
-  addBlock(towTruckGroup, 2.16, 0.18, 3.45, chromeMat, 0, 0.8, -0.85, true); // Flatbed ramp
-  addBlock(towTruckGroup, 0.26, 0.14, 1.3, chromeMat, 0, 0.36, -2.85); // Rear wheel-lift tow boom
-  addBlock(towTruckGroup, 1.55, 0.12, 0.2, stripeMat, 0, 0.36, -3.45); // Tow crossbar
-  addBlock(towTruckGroup, 0.12, 0.72, 0.12, stripeMat, -0.85, 1.22, 0.72); // Winch headache rack L
-  addBlock(towTruckGroup, 0.12, 0.72, 0.12, stripeMat, 0.85, 1.22, 0.72); // Winch headache rack R
-  addBlock(towTruckGroup, 1.82, 0.14, 0.14, stripeMat, 0, 1.54, 0.72);
-  const towWheels: THREE.Mesh[] = [];
-  for (const [wx, wz] of [[-1.02, 1.65], [1.02, 1.65], [-1.02, -1.55], [1.02, -1.55]] as const) {
-    const tWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 14), darkTrimMat);
-    tWheel.rotation.z = Math.PI / 2;
-    tWheel.position.set(wx, 0.42, wz);
-    towTruckGroup.add(tWheel);
-    towWheels.push(tWheel);
+
+  // Rear Flatbed Deck + Safety Rails + Heavy Winch Gantry + Telescoping Hydraulic Crane Boom + Steel Cable & J-Hook
+  addBlock(towTruckGroup, 2.18, 0.16, 3.6, towBedMat, 0, 0.74, -0.96);
+  addBlock(towTruckGroup, 0.1, 0.18, 3.45, towPaintMat, -1.04, 0.9, -0.96); // Deck side rail R
+  addBlock(towTruckGroup, 0.1, 0.18, 3.45, towPaintMat, 1.04, 0.9, -0.96); // Deck side rail L
+  addBlock(towTruckGroup, 0.14, 0.92, 0.14, towPaintMat, -0.92, 1.24, 0.74); // Headache gantry post R
+  addBlock(towTruckGroup, 0.14, 0.92, 0.14, towPaintMat, 0.92, 1.24, 0.74); // Headache gantry post L
+  addBlock(towTruckGroup, 1.98, 0.16, 0.16, towPaintMat, 0, 1.66, 0.74);
+  const winchDrum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 0.76, 14),
+    chromeMat,
+  );
+  winchDrum.rotation.z = Math.PI / 2;
+  winchDrum.position.set(0, 0.98, 0.56);
+  towTruckGroup.add(winchDrum);
+
+  // Hydraulic Crane Boom + Lift Cylinder + Top Pulley + Hanging Cable + Forged Tow Hook
+  const craneBase = new THREE.Group();
+  craneBase.position.set(0, 0.84, 0.35);
+  const mainBoom = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 2.9), towPaintMat);
+  mainBoom.position.set(0, 0.76, -1.18);
+  mainBoom.rotation.x = -0.56;
+  const innerBoom = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 1.45), chromeMat);
+  innerBoom.position.set(0, 1.38, -2.14);
+  innerBoom.rotation.x = -0.56;
+  const hydCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.45, 10), chromeMat);
+  hydCylinder.position.set(0, 0.42, -0.92);
+  hydCylinder.rotation.x = -0.95;
+  const boomPulley = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 14), darkTrimMat);
+  boomPulley.rotation.z = Math.PI / 2;
+  boomPulley.position.set(0, 1.72, -2.68);
+  const dropCable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 8), chromeMat);
+  dropCable.position.set(0, 1.14, -2.74);
+  const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), redMat);
+  hookBlock.position.set(0, 0.52, -2.74);
+  const hookTip = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.028, 8, 14, Math.PI * 1.35), chromeMat);
+  hookTip.position.set(0, 0.36, -2.74);
+  craneBase.add(mainBoom, innerBoom, hydCylinder, boomPulley, dropCable, hookBlock, hookTip);
+  towTruckGroup.add(craneBase);
+
+  // Rear Underlift Wheel-Lift Stinger & Cradle Forks
+  addBlock(towTruckGroup, 0.26, 0.14, 1.45, chromeMat, 0, 0.34, -2.95);
+  addBlock(towTruckGroup, 1.68, 0.12, 0.2, towPaintMat, 0, 0.34, -3.62);
+  addBlock(towTruckGroup, 0.16, 0.12, 0.48, towPaintMat, -0.76, 0.34, -3.45);
+  addBlock(towTruckGroup, 0.16, 0.12, 0.48, towPaintMat, 0.76, 0.34, -3.45);
+
+  // 6 HD Wheels with deep-dish chrome rims & center hubs (steerable front pair + dual rear axle)
+  const towWheelGroups: THREE.Group[] = [];
+  const wheelConfigs: Array<{ wx: number; wz: number; steerable: boolean; dual: boolean }> = [
+    { wx: -1.04, wz: 2.08, steerable: true, dual: false },
+    { wx: 1.04, wz: 2.08, steerable: true, dual: false },
+    { wx: -1.0, wz: -1.62, steerable: false, dual: true },
+    { wx: 1.0, wz: -1.62, steerable: false, dual: true },
+  ];
+  for (const cfg of wheelConfigs) {
+    const wg = new THREE.Group();
+    wg.position.set(cfg.wx, 0.42, cfg.wz);
+    wg.userData.baseY = 0.42;
+    wg.userData.steerable = cfg.steerable;
+
+    const addSingleTire = (xOff: number, showHub: boolean) => {
+      const tire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.26, 16),
+        darkTrimMat,
+      );
+      tire.rotation.z = Math.PI / 2;
+      tire.position.x = xOff;
+      wg.add(tire);
+      if (showHub) {
+        const rim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.24, 0.24, 0.28, 12),
+          chromeMat,
+        );
+        rim.rotation.z = Math.PI / 2;
+        rim.position.x = xOff;
+        const hub = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.1, 0.3, 10),
+          darkTrimMat,
+        );
+        hub.rotation.z = Math.PI / 2;
+        hub.position.x = xOff;
+        wg.add(rim, hub);
+      }
+    };
+    if (cfg.dual) {
+      const sign = Math.sign(cfg.wx);
+      addSingleTire(-sign * 0.14, false);
+      addSingleTire(sign * 0.14, true);
+    } else {
+      addSingleTire(0, true);
+    }
+    towTruckGroup.add(wg);
+    towWheelGroups.push(wg);
   }
-  towTruckGroup.userData.towWheels = towWheels;
+
+  const towRig: VehiclePartsRig = {
+    wheelMeshes: towWheelGroups,
+    lights: {
+      headlights: towHeadlightMat,
+      brake: towBrakeMat,
+      reverse: towReverseMat,
+      leftSignal: towLeftSignalMat,
+      rightSignal: towRightSignalMat,
+    },
+    leftDoorPivot: towLeftDoorPivot,
+    rightDoorPivot: towRightDoorPivot,
+    rearLeftDoorPivot: null,
+    rearRightDoorPivot: null,
+    hoodPivot: towHoodPivot,
+    trunkPivot: null,
+    speedNeedlePivot: towSpeedNeedlePivot,
+    steerWheelPivot: towSteerWheelPivot,
+    motoHandlePivot: null,
+    motoSaddleY: 0.72,
+    doorOpenLeft: 0,
+    doorOpenRight: 0,
+    hoodOpen: 0,
+    trunkOpen: 0,
+    targetDoorLeft: 0,
+    targetDoorRight: 0,
+    targetHood: 0,
+    targetTrunk: 0,
+    cockpitViewOffset: new THREE.Vector3(0.38, 1.48, 1.38),
+    hasDoors: true,
+    hasRearDoors: false,
+    hasHood: true,
+    hasTrunk: false,
+    trunkIsTailgate: false,
+    paintMat: towPaintMat,
+  };
+  towTruckGroup.userData.rig = towRig;
+  towTruckGroup.userData.towWheels = towWheelGroups;
   towTruckGroup.userData.towStrobes = [strobeL, strobeR];
   towTruckGroup.userData.cabDriverGroup = cabDriverGroup;
   root.add(towTruckGroup);

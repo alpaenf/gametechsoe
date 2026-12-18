@@ -328,7 +328,8 @@ export class UIManager {
         } else if (
           this.activeTarget &&
           (this.activeTarget.kind === 'workshop_vehicle' ||
-            this.activeTarget.kind === 'showroom_vehicle')
+            this.activeTarget.kind === 'showroom_vehicle' ||
+            this.activeTarget.kind === 'tow_truck_parked')
         ) {
           e.preventDefault();
           this.tryEnterTargetVehicle(this.activeTarget.id);
@@ -1230,7 +1231,8 @@ export class UIManager {
     if (this.driveBtn) {
       const drivable =
         this.activeTarget.kind === 'workshop_vehicle' ||
-        this.activeTarget.kind === 'showroom_vehicle';
+        this.activeTarget.kind === 'showroom_vehicle' ||
+        this.activeTarget.kind === 'tow_truck_parked';
       this.driveBtn.style.display = drivable ? 'inline-flex' : 'none';
     }
   }
@@ -1287,6 +1289,11 @@ export class UIManager {
     if (t.kind === 'showroom_vehicle') {
       this.workshopState.selectedVehicleId = t.id;
       this.navigate('showroom');
+      return;
+    }
+
+    if (t.kind === 'tow_truck_parked') {
+      this.tryEnterTargetVehicle(t.id);
       return;
     }
 

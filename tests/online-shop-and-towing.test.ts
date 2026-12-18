@@ -122,12 +122,19 @@ describe('Online Car Shop, 2-Post Lifts, Terrace & Tow Truck Requirement', () =>
     expect(bought!.isJunkyard).toBe(true);
     expect(bought!.location).toBe('workshop');
 
-    // Verify 3D Tow Truck parked in front of Bengkel, cab driver rig, wheels/strobes, and road route
+    // Verify HD 3D Tow Truck parked in front of Bengkel, articulated doors/hood/lights/rig, and road route
     const world = buildCompactDealershipWorld();
     expect(TOW_TRUCK_HOME_SPOT.z).toBe(-3.5);
     expect(world.towTruckGroup.position.x).toBe(TOW_TRUCK_HOME_SPOT.x);
     expect(world.towTruckGroup.position.z).toBe(TOW_TRUCK_HOME_SPOT.z);
     expect(world.towTruckGroup.userData.cabDriverGroup).toBeDefined();
+    expect(world.towTruckGroup.userData.rig).toBeDefined();
+    expect(world.towTruckGroup.userData.rig.hasDoors).toBe(true);
+    expect(world.towTruckGroup.userData.rig.hasHood).toBe(true);
+    expect(world.towTruckGroup.userData.rig.leftDoorPivot).not.toBeNull();
+    expect(world.towTruckGroup.userData.rig.rightDoorPivot).not.toBeNull();
+    expect(world.towTruckGroup.userData.rig.speedNeedlePivot).not.toBeNull();
+    expect(world.towTruckGroup.userData.rig.steerWheelPivot).not.toBeNull();
     expect(Array.isArray(world.towTruckGroup.userData.towWheels)).toBe(true);
     expect(world.towTruckGroup.userData.towWheels.length).toBe(4);
     expect(Array.isArray(world.towTruckGroup.userData.towStrobes)).toBe(true);
