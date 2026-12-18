@@ -1,5 +1,6 @@
 import type { SoundEngine } from '@/audio/SoundEngine';
 import type { GameSession } from '@/core/GameSession';
+import type { Vehicle } from '@/core/Types';
 import {
   calcOverallCondition,
   calcRestoredEstimate,
@@ -13,7 +14,7 @@ export function openJunkyardModal(
   session: GameSession,
   sfx: SoundEngine,
   modal: ModalManager,
-  onBought: () => void,
+  onBought: (boughtVehicle?: Vehicle) => void,
 ): void {
   const render = () => {
     const state = session.store.getState();
@@ -130,7 +131,7 @@ export function openJunkyardModal(
       }
       sfx.play('cash');
       modal.close();
-      onBought();
+      onBought(bought);
     });
   };
 

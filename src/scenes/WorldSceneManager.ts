@@ -244,6 +244,22 @@ const COMPONENT_LABELS: Record<ComponentKey, string> = {
  * vehicle driving with spinning wheels, test drives, day-night cycle,
  * animated negotiation NPCs, workshop particles, and staff NPCs.
  */
+export function buildJunkyardTowRoute(
+  pickupSpot?: WorldSpot | null,
+): Array<{ x: number; z: number }> {
+  const sx = pickupSpot?.x ?? -49.5;
+  const sz = pickupSpot?.z ?? 56.5;
+  return [
+    { x: sx, z: Math.min(sz - 2, 48.0) },
+    { x: -49.5, z: 45.0 },
+    { x: -49.5, z: 27.5 },
+    { x: -26.5, z: 27.5 },
+    { x: -26.5, z: 4.2 },
+    { x: -11.1, z: 4.2 },
+    { x: -11.1, z: -3.3 },
+  ];
+}
+
 export class WorldSceneManager {
   private readonly container: HTMLElement;
   private readonly labelsLayer: HTMLElement;
@@ -315,6 +331,19 @@ export class WorldSceneManager {
     category: VehicleCategory;
     elapsed: number;
     onComplete: (v: Vehicle) => void;
+  } | null = null;
+  private activeTowDelivery: {
+    vehicleId: string;
+    towedMesh: THREE.Group;
+    towBarMesh: THREE.Mesh;
+    waypoints: Array<{ x: number; z: number }>;
+    truckX: number;
+    truckZ: number;
+    truckYaw: number;
+    towedX: number;
+    towedZ: number;
+    towedYaw: number;
+    onComplete?: () => void;
   } | null = null;
   private drivenCategory: VehicleCategory | null = null;
   private interiorInspectVehicleId: string | null = null;
@@ -570,6 +599,179 @@ export class WorldSceneManager {
     }
     this.syncWorldState(state, 'purchase:drive_home');
     return this.beginEnterOwnedVehicle(vehicleId, onComplete);
+  }
+
+  isTowingInProgress(): boolean {
+    return this.activeTowDelivery !== null;
+  }
+
+  startJunkyardTowAnimation(
+    vehicle: Vehicle,
+    pickupSpot: WorldSpot | null,
+    state: GameState,
+    onComplete?: () => void,
+  ): void {
+    if (this.activeTowDelivery) {
+      this.finishTowDelivery(true);
+    }
+    if (this.isDriving()) {
+      this.exitDrivenVehicle();
+    }
+
+    const sx = pickupSpot?.x ?? -49.5;
+    const sz = pickupSpot?.z ?? 56.5;
+    const truckX = sx;
+    const truckZ = sz - 5.2;
+    const truckYaw = Math.PI;
+
+    const towedMesh = this.meshFactory.create(vehicle, this.quality === 'high');
+    towedMesh.position.set(sx, 0.14, sz);
+    towedMesh.rotation.set(-0.045, truckYaw, 0);
+    this.scene.add(towedMesh);
+
+    const barGeo = new THREE.BoxGeometry(0.22, 0.14, 1);
+    const barMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.4,
+      metalness: 0.65,
+    });
+    const towBarMesh = new THREE.Mesh(barGeo, barMat);
+    this.scene.add(towBarMesh);
+
+    this.world.towTruckGroup.visible = true;
+    this.world.towTruckGroup.position.set(truckX, 0, truckZ);
+    this.world.towTruckGroup.rotation.set(0, truckYaw, 0);
+
+    this.activeTowDelivery = {
+      vehicleId: vehicle.id,
+      towedMesh,
+      towBarMesh,
+      waypoints: buildJunkyardTowRoute(pickupSpot),
+      truckX,
+      truckZ,
+      truckYaw,
+      towedX: sx,
+      towedZ: sz,
+      towedYaw: truckYaw,
+      onComplete,
+    };
+
+    this.syncWorldState(state, 'junkyard:towing');
+    this.teleportPlayerTo('workshop');
+  }
+
+  skipTowAnimation(): void {
+    if (this.activeTowDelivery) {
+      this.finishTowDelivery(false);
+    }
+  }
+
+  private finishTowDelivery(silent: boolean): void {
+    const tow = this.activeTowDelivery;
+    if (!tow) return;
+    this.activeTowDelivery = null;
+
+    this.scene.remove(tow.towedMesh);
+    disposeObject3D(tow.towedMesh, this.meshFactory.sharedRegistry);
+    this.scene.remove(tow.towBarMesh);
+    tow.towBarMesh.geometry.dispose();
+    (tow.towBarMesh.material as THREE.Material).dispose();
+
+    this.world.towTruckGroup.position.set(1.6, 0, -12.2);
+    this.world.towTruckGroup.rotation.set(0, 0, 0);
+    const strobes = this.world.towTruckGroup.userData.towStrobes as THREE.Mesh[] | undefined;
+    for (const s of strobes ?? []) {
+      const m = s.material as THREE.MeshStandardMaterial;
+      m.emissiveIntensity = 0.4;
+    }
+
+    const staticMesh = this.vehicleMeshesById.get(tow.vehicleId);
+    if (staticMesh) {
+      staticMesh.visible = true;
+    }
+    this.teleportPlayerTo('workshop');
+    if (!silent) {
+      tow.onComplete?.();
+    }
+  }
+
+  private stepActiveTowDelivery(dt: number, elapsed: number): void {
+    const tow = this.activeTowDelivery;
+    if (!tow) return;
+
+    const wp = tow.waypoints[0];
+    if (!wp) {
+      this.finishTowDelivery(false);
+      return;
+    }
+
+    const dx = wp.x - tow.truckX;
+    const dz = wp.z - tow.truckZ;
+    const dist = Math.hypot(dx, dz);
+    const isFinalLeg = tow.waypoints.length === 1;
+    const cruiseSpeed = isFinalLeg && dist < 8 ? 7.2 : 12.8;
+
+    if (dist <= 0.35) {
+      tow.truckX = wp.x;
+      tow.truckZ = wp.z;
+      tow.waypoints.shift();
+      if (tow.waypoints.length === 0) {
+        this.finishTowDelivery(false);
+        return;
+      }
+    } else {
+      const targetYaw = Math.atan2(dx, dz);
+      let yawDiff = targetYaw - tow.truckYaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      tow.truckYaw += yawDiff * Math.min(1, dt * 8.5);
+
+      const step = Math.min(dist, cruiseSpeed * dt);
+      tow.truckX += (dx / dist) * step;
+      tow.truckZ += (dz / dist) * step;
+
+      this.world.towTruckGroup.position.set(tow.truckX, 0, tow.truckZ);
+      this.world.towTruckGroup.rotation.set(0, tow.truckYaw, 0);
+
+      const wheels = this.world.towTruckGroup.userData.towWheels as THREE.Mesh[] | undefined;
+      for (const w of wheels ?? []) {
+        w.rotation.x += cruiseSpeed * dt * 2.2;
+      }
+      const strobes = this.world.towTruckGroup.userData.towStrobes as THREE.Mesh[] | undefined;
+      if (strobes && strobes.length >= 2) {
+        const pulse = Math.floor(elapsed * 5.5) % 2 === 0;
+        (strobes[0]!.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse ? 2.4 : 0.25;
+        (strobes[1]!.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse ? 0.25 : 2.4;
+      }
+
+      // Articulated rear-hitch kinematics so the scrap car tracks naturally behind the tow truck
+      const hitchX = tow.truckX - Math.sin(tow.truckYaw) * 3.2;
+      const hitchZ = tow.truckZ - Math.cos(tow.truckYaw) * 3.2;
+      const hdx = hitchX - tow.towedX;
+      const hdz = hitchZ - tow.towedZ;
+      tow.towedYaw = Math.atan2(hdx, hdz);
+      const spacing = 2.65;
+      tow.towedX = hitchX - Math.sin(tow.towedYaw) * spacing;
+      tow.towedZ = hitchZ - Math.cos(tow.towedYaw) * spacing;
+
+      tow.towedMesh.position.set(
+        tow.towedX,
+        0.14 + Math.sin(elapsed * 16) * 0.015,
+        tow.towedZ,
+      );
+      tow.towedMesh.rotation.set(-0.045, tow.towedYaw, 0);
+      const towedRig = tow.towedMesh.userData.rig as VehiclePartsRig | undefined;
+      for (const wheel of towedRig?.wheelMeshes ?? []) {
+        wheel.rotation.x += cruiseSpeed * dt * 2.1;
+      }
+
+      const midX = (hitchX + tow.towedX) / 2;
+      const midZ = (hitchZ + tow.towedZ) / 2;
+      const barLen = Math.max(0.8, Math.hypot(hitchX - tow.towedX, hitchZ - tow.towedZ) - 0.6);
+      tow.towBarMesh.position.set(midX, 0.34, midZ);
+      tow.towBarMesh.rotation.set(0, tow.towedYaw, 0);
+      tow.towBarMesh.scale.set(1, 1, barLen);
+    }
   }
 
   recallAllParkedVehicles(state: GameState): number {
@@ -1406,7 +1608,8 @@ export class WorldSceneManager {
         waypoints: walk.waypoints.map((w) => ({ ...w })),
       });
     }
-    this.world.towTruckGroup.visible = state.upgrades.includes('tow_truck');
+    this.world.towTruckGroup.visible =
+      Boolean(this.activeTowDelivery) || state.upgrades.includes('tow_truck');
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
     this.vehicleMeshesById.clear();
@@ -1502,6 +1705,9 @@ export class WorldSceneManager {
       }
       this.vehiclesGroup.add(mesh);
       this.vehicleMeshesById.set(v.id, mesh);
+      if (this.activeTowDelivery?.vehicleId === v.id) {
+        mesh.visible = false;
+      }
 
       const halfW = v.category === 'moto' ? 0.55 : v.category === 'bus' ? 1.2 : 1.15;
       const halfD =
@@ -2826,6 +3032,7 @@ export class WorldSceneManager {
       this.stepTrafficSignals(elapsed);
       this.stepAmbientLife(dt, elapsed);
       this.stepStaffWork(dt, elapsed);
+      this.stepActiveTowDelivery(dt, elapsed);
 
       // Animate 2-post hydraulic workshop service lifts (vehicle + lift arms together)
       for (const [vid, liftOffset] of this.workshopLiftTargets.entries()) {
@@ -3110,6 +3317,22 @@ export class WorldSceneManager {
               wz + camFwdZ * 3.5,
             );
           }
+        } else if (this.activeTowDelivery) {
+          this.clearFloatingLabels();
+          const tow = this.activeTowDelivery;
+          const sinY = Math.sin(tow.truckYaw);
+          const cosY = Math.cos(tow.truckYaw);
+          const camX = tow.truckX - sinY * 12.2 - cosY * 5.2;
+          const camZ = tow.truckZ - cosY * 12.2 + sinY * 5.2;
+          this.cameraRig.camera.position.lerp(
+            this.scratchVec.set(camX, 5.8, camZ),
+            1 - Math.exp(-dt * 5.5),
+          );
+          this.cameraRig.camera.lookAt(
+            (tow.truckX + tow.towedX) * 0.5,
+            1.1,
+            (tow.truckZ + tow.towedZ) * 0.5,
+          );
         } else if (this.activeNegotiationNpcId) {
           this.clearFloatingLabels();
           this.cameraRig.camera.position.lerp(
@@ -3161,6 +3384,7 @@ export class WorldSceneManager {
   }
 
   dispose(): void {
+    this.finishTowDelivery(true);
     this.pause();
     this.resizeObserver.disconnect();
     for (const job of [...this.staffWorkQueue, ...this.activeStaffWork.values()]) {

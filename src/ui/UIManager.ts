@@ -290,6 +290,7 @@ export class UIManager {
 
       if (e.code === 'Escape') {
         if (
+          this.worldSceneOrNull?.isTowingInProgress() ||
           this.minimap.isExpanded() ||
           this.modal.isOpen() ||
           this.smartphone.isOpen() ||
@@ -412,6 +413,10 @@ export class UIManager {
   }
 
   handleHardwareBack(): boolean {
+    if (this.worldSceneOrNull?.isTowingInProgress()) {
+      this.worldSceneOrNull.skipTowAnimation();
+      return true;
+    }
     if (this.minimap.isExpanded()) {
       this.minimap.collapse();
       return true;
@@ -1370,9 +1375,41 @@ export class UIManager {
     }
 
     if (t.kind === 'junkyard_vehicle') {
-      openJunkyardModal(t.listingId, this.session, this.sfx, this.modal, () => {
-        this.worldScene.teleportPlayerTo('workshop');
+      const pickupSpot = this.worldScene.getWorldSpotForVehicle(t.vehicleId);
+      openJunkyardModal(t.listingId, this.session, this.sfx, this.modal, (boughtVeh) => {
         this.navigate('explore');
+        if (boughtVeh) {
+          if (this.testDriveBannerEl) {
+            this.testDriveBannerEl.style.display = 'block';
+            this.testDriveBannerEl.style.pointerEvents = 'auto';
+            this.testDriveBannerEl.style.cursor = 'pointer';
+            this.testDriveBannerEl.textContent = `Mobil Derek menarik ${boughtVeh.name} ke Bengkel · Ketuk untuk Lewati`;
+            this.testDriveBannerEl.onclick = () => {
+              this.sfx.play('click');
+              this.worldScene.skipTowAnimation();
+            };
+          }
+          this.worldScene.startJunkyardTowAnimation(
+            boughtVeh,
+            pickupSpot,
+            this.session.store.getState(),
+            () => {
+              if (this.testDriveBannerEl) {
+                this.testDriveBannerEl.style.display = 'none';
+                this.testDriveBannerEl.style.pointerEvents = 'none';
+                this.testDriveBannerEl.style.cursor = 'default';
+                this.testDriveBannerEl.onclick = null;
+              }
+              this.refreshControlLayers();
+              this.session.bus.emit('toast:show', {
+                message: `${boughtVeh.name} tiba di Teras Terbuka Bengkel & masuk antrean restorasi!`,
+                level: 'success',
+              });
+            },
+          );
+          return;
+        }
+        this.worldScene.teleportPlayerTo('workshop');
       });
       return;
     }

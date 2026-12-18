@@ -606,18 +606,28 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(towTruckGroup, 2.12, 1.2, 1.55, stripeMat, 0, 1.25, 1.75); // Yellow-amber cab
   addBlock(towTruckGroup, 1.85, 0.58, 0.08, glassMat, 0, 1.48, 2.52); // Windshield
   addBlock(towTruckGroup, 1.2, 0.16, 0.24, stripeMat, 0, 1.96, 1.75); // Roof lightbar
-  addBlock(towTruckGroup, 0.35, 0.18, 0.26, lampBulbMat, -0.38, 1.98, 1.75);
-  addBlock(towTruckGroup, 0.35, 0.18, 0.26, lampBulbMat, 0.38, 1.98, 1.75);
+  const strobeGeo = new THREE.BoxGeometry(0.35, 0.18, 0.26);
+  const strobeL = new THREE.Mesh(strobeGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }));
+  strobeL.position.set(-0.38, 1.98, 1.75);
+  const strobeR = new THREE.Mesh(strobeGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }));
+  strobeR.position.set(0.38, 1.98, 1.75);
+  towTruckGroup.add(strobeL, strobeR);
   addBlock(towTruckGroup, 2.16, 0.18, 3.45, chromeMat, 0, 0.8, -0.85, true); // Flatbed ramp
+  addBlock(towTruckGroup, 0.26, 0.14, 1.3, chromeMat, 0, 0.36, -2.85); // Rear wheel-lift tow boom
+  addBlock(towTruckGroup, 1.55, 0.12, 0.2, stripeMat, 0, 0.36, -3.45); // Tow crossbar
   addBlock(towTruckGroup, 0.12, 0.72, 0.12, stripeMat, -0.85, 1.22, 0.72); // Winch headache rack L
   addBlock(towTruckGroup, 0.12, 0.72, 0.12, stripeMat, 0.85, 1.22, 0.72); // Winch headache rack R
   addBlock(towTruckGroup, 1.82, 0.14, 0.14, stripeMat, 0, 1.54, 0.72);
+  const towWheels: THREE.Mesh[] = [];
   for (const [wx, wz] of [[-1.02, 1.65], [1.02, 1.65], [-1.02, -1.55], [1.02, -1.55]] as const) {
     const tWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 14), darkTrimMat);
     tWheel.rotation.z = Math.PI / 2;
     tWheel.position.set(wx, 0.42, wz);
     towTruckGroup.add(tWheel);
+    towWheels.push(tWheel);
   }
+  towTruckGroup.userData.towWheels = towWheels;
+  towTruckGroup.userData.towStrobes = [strobeL, strobeR];
   root.add(towTruckGroup);
   // Oil drums & spare tire stack
   for (let d = 0; d < 3; d++) {
