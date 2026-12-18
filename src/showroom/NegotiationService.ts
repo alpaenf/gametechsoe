@@ -134,6 +134,12 @@ export class NegotiationService {
     const overall = calcOverallCondition(vehicle.cond, vehicle.category);
     const repDelta = overall >= 85 ? 0.25 : overall >= 65 ? 0.12 : -0.05;
 
+    this.bus.emit('negotiation:deal', {
+      offerId: offer.id,
+      vehicleId: vehicle.id,
+      customerName: offer.customerName,
+    });
+
     this.store.update((draft) => {
       draft.totalProfit += profit;
       draft.vehiclesSold += 1;

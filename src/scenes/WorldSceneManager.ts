@@ -213,6 +213,20 @@ interface StaffCommute {
   nextWaypoint: number;
 }
 
+interface CustomerVehicleDeparture {
+  vehicle: Vehicle;
+  mesh: THREE.Group;
+  customer: CharacterRig;
+  phase: 'approach' | 'door-open' | 'enter' | 'mount' | 'drive';
+  elapsed: number;
+  doorSide: 'left' | 'right' | null;
+  cameraFollow: boolean;
+  walkTarget: { x: number; z: number };
+  seatTarget: { x: number; y: number; z: number };
+  exitRoute: { x: number; z: number }[];
+  exitIndex: number;
+}
+
 interface AmbientTrafficCar {
   mesh: THREE.Group;
   waypoints: readonly { x: number; z: number }[];
@@ -328,6 +342,9 @@ export class WorldSceneManager {
   private readonly meshFactory = new VehicleMeshFactory();
   private readonly vehiclesGroup = new THREE.Group();
   private readonly npcsGroup = new THREE.Group();
+  private readonly saleDepartureGroup = new THREE.Group();
+  private readonly saleDepartures: CustomerVehicleDeparture[] = [];
+  private readonly buyerExitRoutesByOfferId = new Map<string, { x: number; z: number }[]>();
   private readonly effectsGroup = new THREE.Group();
   private readonly ambientGroup = new THREE.Group();
   private readonly ambientCars: AmbientTrafficCar[] = [];
@@ -494,6 +511,7 @@ export class WorldSceneManager {
     this.scene.add(this.world.root);
     this.scene.add(this.vehiclesGroup);
     this.scene.add(this.npcsGroup);
+    this.scene.add(this.saleDepartureGroup);
     this.scene.add(this.effectsGroup);
     this.scene.add(this.ambientGroup);
     this.scene.add(this.player.rig.root);
@@ -1425,6 +1443,73 @@ export class WorldSceneManager {
     this.clearNegotiationSpeech();
   }
 
+  startCustomerVehicleDeparture(
+    offerId: string,
+    vehicleId: string,
+    customerName: string,
+  ): void {
+    const vehicle = this.ownedVehiclesById.get(vehicleId);
+    const mesh = this.vehicleMeshesById.get(vehicleId);
+    const customer = this.negotiableNpcsById.get(offerId);
+    if (!vehicle || !mesh || !customer || vehicle.location !== 'showroom') return;
+
+    const heading = mesh.rotation.y;
+    const side = vehicle.category === 'bus' ? -1 : 1;
+    const doorSide = vehicle.category === 'moto'
+      ? null
+      : vehicle.category === 'bus'
+        ? 'left'
+        : 'right';
+    const sideX = Math.cos(heading) * side;
+    const sideZ = -Math.sin(heading) * side;
+    const forwardX = Math.sin(heading);
+    const forwardZ = Math.cos(heading);
+    const vehicleRig = mesh.userData.rig as VehiclePartsRig | undefined;
+    const cameraFollow = this.activeNegotiationNpcId === offerId;
+    const seatOffset = vehicle.category === 'moto' ? 0 : 0.38;
+    const seatTarget = {
+      x: mesh.position.x + sideX * seatOffset + forwardX * 0.1,
+      y: vehicle.category === 'moto'
+        ? Math.max(0.18, (vehicleRig?.motoSaddleY ?? 0.82) - 0.56)
+        : 0,
+      z: mesh.position.z + sideZ * seatOffset + forwardZ * 0.1,
+    };
+    const walkTarget = {
+      x: mesh.position.x + sideX * 0.82,
+      z: mesh.position.z + sideZ * 0.82,
+    };
+    const fallbackExitRoute = [
+      { x: mesh.position.x + forwardX * 8, z: mesh.position.z + forwardZ * 8 },
+      { x: mesh.position.x + forwardX * 16, z: mesh.position.z + forwardZ * 16 },
+    ];
+
+    customer.root.name = `${customerName} · Pembeli`;
+    customer.root.visible = true;
+    this.saleDepartureGroup.add(mesh, customer.root);
+    this.walkingNpcs.delete(offerId);
+    this.walkingNpcProgress.delete(offerId);
+    this.arrivedBuyerOfferIds.delete(offerId);
+    this.activeNegotiationNpcId = null;
+    this.negotiableNpcsById.delete(offerId);
+    this.vehicleMeshesById.delete(vehicleId);
+    this.ownedVehiclesById.delete(vehicleId);
+
+    this.saleDepartures.push({
+      vehicle,
+      mesh,
+      customer,
+      phase: 'approach',
+      elapsed: 0,
+      doorSide,
+      cameraFollow,
+      walkTarget,
+      seatTarget,
+      exitRoute: (this.buyerExitRoutesByOfferId.get(offerId) ?? fallbackExitRoute)
+        .map((point) => ({ ...point })),
+      exitIndex: 0,
+    });
+  }
+
   previewVehiclePaint(
     vehicleId: string,
     colorHex: string,
@@ -2029,6 +2114,7 @@ export class WorldSceneManager {
     this.vehicleCollidersById.clear();
     this.npcColliderBoxes.length = 0;
     this.targets = [];
+    this.buyerExitRoutesByOfferId.clear();
 
     const pushNpcCollider = (nx: number, nz: number) => {
       const box: AABB2D = {
@@ -2296,6 +2382,19 @@ export class WorldSceneManager {
             NPC_COLORS[(idx + oIdx) % NPC_COLORS.length]!,
           ),
         );
+        const approachFromEast = Boolean(off.isOnlineOrder) || oIdx % 2 === 1;
+        const streetSideX = approachFromEast
+          ? entryX + 13.5 + oIdx * 1.5
+          : entryX - 13.5 - oIdx * 1.5;
+        const streetSideZ = entryZ > 20 ? 29.0 : 2.8;
+        const entryPoint = {
+          x: entryX + (approachFromEast ? 1.0 : -1.0) - oIdx * 0.45,
+          z: entryZ + (entryZ > 20 ? -oIdx * 0.6 : oIdx * 0.6),
+        };
+        this.buyerExitRoutesByOfferId.set(off.id, [
+          entryPoint,
+          { x: streetSideX, z: streetSideZ },
+        ]);
         const hasArrived = this.arrivedBuyerOfferIds.has(off.id);
         const inFlightWalk = this.walkingNpcProgress.get(off.id);
 
@@ -2314,19 +2413,11 @@ export class WorldSceneManager {
             });
           } else {
             newBuyerArrivals += 1;
-            const approachFromEast = Boolean(off.isOnlineOrder) || oIdx % 2 === 1;
-            const streetSideX = approachFromEast
-              ? entryX + 13.5 + oIdx * 1.5
-              : entryX - 13.5 - oIdx * 1.5;
-            const streetSideZ = entryZ > 20 ? 29.0 : 2.8;
             npc.root.position.set(streetSideX, 0, streetSideZ);
             this.walkingNpcs.set(off.id, {
               rig: npc,
               waypoints: [
-                {
-                  x: entryX + (approachFromEast ? 1.0 : -1.0) - oIdx * 0.45,
-                  z: entryZ + (entryZ > 20 ? -oIdx * 0.6 : oIdx * 0.6),
-                },
+                entryPoint,
                 { x: npcX, z: npcZ },
               ],
               faceX: spot.x,
@@ -3424,9 +3515,142 @@ export class WorldSceneManager {
     for (const mesh of this.vehicleMeshesById.values()) {
       updateMeshRig(mesh);
     }
+    for (const departure of this.saleDepartures) {
+      updateMeshRig(departure.mesh);
+    }
     if (this.testDriveMesh) {
       updateMeshRig(this.testDriveMesh);
     }
+  }
+
+  private stepCustomerVehicleDepartures(dt: number, elapsed: number): void {
+    for (let index = this.saleDepartures.length - 1; index >= 0; index--) {
+      const departure = this.saleDepartures[index];
+      if (!departure) continue;
+
+      const { mesh, customer, vehicle } = departure;
+      const vehicleRig = mesh.userData.rig as VehiclePartsRig | undefined;
+      if (departure.phase === 'approach') {
+        const dx = departure.walkTarget.x - customer.root.position.x;
+        const dz = departure.walkTarget.z - customer.root.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 0.16) {
+          const step = Math.min(distance, 2.2 * dt);
+          customer.root.position.x += (dx / distance) * step;
+          customer.root.position.z += (dz / distance) * step;
+          customer.root.rotation.y = Math.atan2(dx, dz);
+          animateCharacterWalk(customer, 0.8, elapsed);
+          continue;
+        }
+
+        customer.root.position.set(departure.walkTarget.x, 0, departure.walkTarget.z);
+        customer.root.rotation.y = mesh.rotation.y;
+        animateCharacterWalk(customer, 0, elapsed);
+        departure.elapsed = 0;
+        if (vehicle.category === 'moto') {
+          departure.phase = 'mount';
+        } else if (departure.doorSide && vehicleRig?.hasDoors) {
+          if (departure.doorSide === 'left') vehicleRig.targetDoorLeft = 1;
+          else vehicleRig.targetDoorRight = 1;
+          departure.phase = 'door-open';
+        } else {
+          departure.phase = 'enter';
+        }
+        continue;
+      }
+
+      if (departure.phase === 'door-open') {
+        departure.elapsed += dt;
+        animateCharacterNegotiation(customer, 'happy', elapsed);
+        if (departure.elapsed >= 0.6) {
+          departure.elapsed = 0;
+          departure.phase = 'enter';
+        }
+        continue;
+      }
+
+      if (departure.phase === 'enter') {
+        departure.elapsed += dt;
+        const progress = Math.min(1, departure.elapsed / 0.42);
+        customer.root.position.set(
+          departure.walkTarget.x + (departure.seatTarget.x - departure.walkTarget.x) * progress,
+          departure.seatTarget.y * progress,
+          departure.walkTarget.z + (departure.seatTarget.z - departure.walkTarget.z) * progress,
+        );
+        customer.root.rotation.y = mesh.rotation.y;
+        if (departure.elapsed >= 0.42) {
+          customer.root.visible = false;
+          if (departure.doorSide === 'left' && vehicleRig) vehicleRig.targetDoorLeft = 0;
+          if (departure.doorSide === 'right' && vehicleRig) vehicleRig.targetDoorRight = 0;
+          departure.elapsed = 0;
+          departure.phase = 'drive';
+        }
+        continue;
+      }
+
+      if (departure.phase === 'mount') {
+        departure.elapsed += dt;
+        const progress = Math.min(1, departure.elapsed / 0.72);
+        customer.root.position.set(
+          departure.seatTarget.x,
+          departure.seatTarget.y * progress,
+          departure.seatTarget.z,
+        );
+        customer.root.rotation.y = mesh.rotation.y;
+        animateCharacterMotoMount(customer, progress);
+        if (progress >= 1) {
+          departure.elapsed = 0;
+          departure.phase = 'drive';
+        }
+        continue;
+      }
+
+      const target = departure.exitRoute[departure.exitIndex];
+      if (!target) {
+        this.finishCustomerVehicleDeparture(index);
+        continue;
+      }
+
+      const dx = target.x - mesh.position.x;
+      const dz = target.z - mesh.position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance <= 0.28) {
+        mesh.position.x = target.x;
+        mesh.position.z = target.z;
+        departure.exitIndex += 1;
+        continue;
+      }
+
+      const speed = vehicle.category === 'bus' || vehicle.category === 'truck' ? 4.2 : 6.2;
+      const step = Math.min(distance, speed * dt);
+      const directionX = dx / distance;
+      const directionZ = dz / distance;
+      mesh.position.x += directionX * step;
+      mesh.position.z += directionZ * step;
+      mesh.rotation.y = Math.atan2(directionX, directionZ);
+      for (const wheel of vehicleRig?.wheelMeshes ?? []) {
+        wheel.rotation.x += step * 1.8;
+      }
+
+      if (vehicle.category === 'moto') {
+        const heading = mesh.rotation.y;
+        customer.root.position.set(
+          mesh.position.x + Math.sin(heading) * 0.08,
+          departure.seatTarget.y,
+          mesh.position.z + Math.cos(heading) * 0.08,
+        );
+        customer.root.rotation.y = heading;
+        animateCharacterMotoRide(customer, 0);
+      }
+    }
+  }
+
+  private finishCustomerVehicleDeparture(index: number): void {
+    const [departure] = this.saleDepartures.splice(index, 1);
+    if (!departure) return;
+    this.saleDepartureGroup.remove(departure.mesh, departure.customer.root);
+    disposeObject3D(departure.mesh, this.meshFactory.sharedRegistry);
+    disposeObject3D(departure.customer.root);
   }
 
   private stepParticles(dt: number): void {
@@ -3492,6 +3716,7 @@ export class WorldSceneManager {
       this.stepBusinessShutters(dt);
       this.stepStaffWork(dt, elapsed);
       this.stepActiveTowDelivery(dt, elapsed);
+      this.stepCustomerVehicleDepartures(dt, elapsed);
 
       // Animate 2-post hydraulic workshop service lifts (vehicle + lift arms together)
       for (const [vid, liftOffset] of this.workshopLiftTargets.entries()) {
@@ -3846,6 +4071,28 @@ export class WorldSceneManager {
           );
           this.cameraRig.camera.lookAt(this.negoCamLook);
           this.updateSpeechBubble();
+        } else if (this.saleDepartures.some((departure) => departure.cameraFollow)) {
+          this.clearFloatingLabels();
+          const departure = this.saleDepartures.find((item) => item.cameraFollow)!;
+          const heading = departure.mesh.rotation.y;
+          const sinH = Math.sin(heading);
+          const cosH = Math.cos(heading);
+          const rightX = cosH;
+          const rightZ = -sinH;
+          this.cameraRig.camera.position.lerp(
+            this.scratchVec.set(
+              departure.mesh.position.x - sinH * 6 + rightX * 2.5,
+              3.2,
+              departure.mesh.position.z - cosH * 6 + rightZ * 2.5,
+            ),
+            1 - Math.exp(-dt * 3.5),
+          );
+          this.cameraRig.camera.lookAt(
+            departure.mesh.position.x,
+            1.0,
+            departure.mesh.position.z,
+          );
+          this.updateSpeechBubble();
         } else {
           this.headlightSpot.intensity = 0;
           this.player.step(
@@ -3907,6 +4154,8 @@ export class WorldSceneManager {
     );
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
+    this.clearGroup(this.saleDepartureGroup);
+    this.saleDepartures.length = 0;
     this.clearGroup(this.effectsGroup);
     this.clearGroup(this.ambientGroup);
     disposeObject3D(this.world.root);

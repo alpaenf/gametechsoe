@@ -5,6 +5,7 @@ export interface AppEventMap {
   'state:changed': { state: GameState; reason: string };
   'view:changed': { view: AppView };
   'vehicle:selected': { vehicleId: string | null };
+  'negotiation:deal': { offerId: string; vehicleId: string; customerName: string };
   'economy:transaction': { transaction: TransactionRecord; balance: number };
   'toast:show': { message: string; level: 'info' | 'success' | 'error' };
 }

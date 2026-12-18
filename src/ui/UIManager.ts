@@ -255,6 +255,14 @@ export class UIManager {
       onReturnToWalk: () => this.navigate('explore'),
     });
 
+    this.session.bus.on('negotiation:deal', ({ offerId, vehicleId, customerName }) => {
+      this.worldSceneOrNull?.startCustomerVehicleDeparture(
+        offerId,
+        vehicleId,
+        customerName,
+      );
+    });
+
     this.session.bus.on('state:changed', ({ reason }) => {
       this.worldSceneOrNull?.syncWorldState(this.session.store.getState(), reason);
       if (this.inGame) {
