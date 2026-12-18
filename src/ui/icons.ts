@@ -31,7 +31,13 @@ export type IconName =
   | 'maximize'
   | 'minimize'
   | 'homePlus'
-  | 'social';
+  | 'social'
+  | 'map'
+  | 'home'
+  | 'gavel'
+  | 'fuel'
+  | 'tree'
+  | 'building';
 
 const ICON_PATHS: Record<IconName, string> = {
   dashboard:
@@ -100,6 +106,18 @@ const ICON_PATHS: Record<IconName, string> = {
     '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 8v6m-3-3h6"/>',
   social:
     '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+  map:
+    '<polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/>',
+  home:
+    '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  gavel:
+    '<path d="M14 5l5 5-4 4-5-5z"/><path d="M11 8l-7 7 2 2 7-7"/><path d="M3 21h9"/>',
+  fuel:
+    '<path d="M3 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><line x1="2" y1="21" x2="15" y2="21"/><path d="M14 7h2a2 2 0 0 1 2 2v8a2 2 0 0 0 2 2h0"/><rect x="6" y="6" width="5" height="4"/>',
+  tree:
+    '<path d="M12 22v-5"/><path d="M12 3l-5 7h3l-4 7h12l-4-7h3z"/>',
+  building:
+    '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1M10 21v-3h4v3"/>',
 };
 
 export function renderIcon(name: IconName, size = 16): string {

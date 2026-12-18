@@ -152,7 +152,17 @@ export class UIManager {
     this.uiRoot = uiRoot;
     this.modal = new ModalManager(modalBackdrop);
     this.toast = new ToastManager(toastContainer, session.bus);
-    this.minimap = new MiniMap();
+    this.minimap = new MiniMap({
+      onTeleportZone: (zone) => {
+        this.sfx.play('click');
+        this.exitDrivingCleanly();
+        this.worldScene.teleportPlayerTo(zone);
+        this.navigate('explore');
+      },
+      onToggleExpand: () => {
+        this.sfx.play('click');
+      },
+    });
 
     this.joystick = new VirtualJoystick((x, y) => {
       this.worldSceneOrNull?.player.setJoystickInput(x, y);
@@ -280,6 +290,7 @@ export class UIManager {
 
       if (e.code === 'Escape') {
         if (
+          this.minimap.isExpanded() ||
           this.modal.isOpen() ||
           this.smartphone.isOpen() ||
           this.worldSceneOrNull?.isInspectingInterior() ||
@@ -291,7 +302,7 @@ export class UIManager {
         return;
       }
 
-      if (this.modal.isOpen() || !this.inGame) return;
+      if (this.modal.isOpen() || this.minimap.isExpanded() || !this.inGame) return;
 
       if (e.code === 'KeyP' || e.code === 'Tab') {
         e.preventDefault();
@@ -401,6 +412,10 @@ export class UIManager {
   }
 
   handleHardwareBack(): boolean {
+    if (this.minimap.isExpanded()) {
+      this.minimap.collapse();
+      return true;
+    }
     if (this.modal.isOpen()) {
       this.modal.close();
       return true;
