@@ -49,6 +49,7 @@ import { renderDashboardView } from '@/ui/views/DashboardView';
 import { renderFinanceView } from '@/ui/views/FinanceView';
 import { openInspectionModal } from '@/ui/views/InspectionModal';
 import { openJunkyardModal } from '@/ui/views/JunkyardModal';
+import { openMorningStoryModal } from '@/ui/views/MorningStoryModal';
 import { renderMainMenu } from '@/ui/views/MainMenuView';
 import { renderMarketplaceView } from '@/ui/views/MarketplaceView';
 import { openNegotiationModal } from '@/ui/views/NegotiationModal';
@@ -645,7 +646,8 @@ export class UIManager {
       this.sfx.enabled = state.settings.sound;
       scene.setQuality(state.settings.quality);
       scene.syncWorldState(state);
-      scene.teleportPlayerTo('workshop');
+      scene.resetMorning(state.day === 1 ? 6.6 : 7.0);
+      scene.teleportPlayerTo('home');
 
       this.uiRoot.className = 'in-game';
       this.uiRoot.innerHTML = '';
@@ -675,7 +677,15 @@ export class UIManager {
       this.navigate('explore');
 
       if (!state.settings.tutorialCompleted) {
-        openTutorialModal(this.session, this.sfx, this.modal);
+        openMorningStoryModal(this.session, this.sfx, this.modal, {
+          isFirstDay: true,
+          onOpenTutorial: () => openTutorialModal(this.session, this.sfx, this.modal),
+        });
+      } else {
+        this.session.bus.emit('toast:show', {
+          message: `Selamat pagi di rumah! Hari ke-${state.day} siap dimulai.`,
+          level: 'info',
+        });
       }
     } catch (err) {
       document.body.classList.remove('in-game-mode');
@@ -1360,6 +1370,24 @@ export class UIManager {
         this.navigate('marketplace');
       } else if (t.id === 'spbu_wash') {
         this.openSpbuModal();
+      } else if (t.id === 'home_bed') {
+        this.exitDrivingCleanly();
+        const res = this.session.advanceDay();
+        this.worldScene.resetMorning(6.5);
+        this.worldScene.teleportPlayerTo('home');
+        this.worldScene.syncWorldState(this.session.store.getState());
+        this.refreshControlLayers();
+        this.renderActiveView();
+        openMorningStoryModal(this.session, this.sfx, this.modal, {
+          isFirstDay: false,
+          previousDayStats: {
+            day: res.previousDaySummary.day,
+            revenue: res.previousDaySummary.revenue,
+            expenses: res.previousDaySummary.expenses,
+            profit: res.previousDaySummary.profit,
+            newOffersCount: res.newOffersCount,
+          },
+        });
       } else if (t.id === 'build_showroom') {
         this.openBuildShowroomModal();
       } else if (t.id === 'build_dealer_moto') {

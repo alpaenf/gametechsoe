@@ -29,8 +29,8 @@ export class DayNightCycle {
   private readonly workingSky = new THREE.Color();
   private readonly workingLight = new THREE.Color();
 
-  resetMorning(): void {
-    this.hour = 7.5;
+  resetMorning(startHour = 7.5): void {
+    this.hour = startHour;
   }
 
   getSnapshot(): DayTimeSnapshot {

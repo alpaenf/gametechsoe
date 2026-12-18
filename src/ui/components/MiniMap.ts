@@ -93,6 +93,7 @@ export class MiniMap {
 
     drawZone(-57, -47, -35, -32, 'rgba(16, 185, 129, 0.25)', 'SPBU');
     drawZone(-21, -48, 23, -32, 'rgba(34, 197, 94, 0.25)', 'TAMAN');
+    drawZone(39, -49, 59, -32, 'rgba(56, 189, 248, 0.34)', 'RUMAHKU');
     drawZone(-57, -16, -34, 20, 'rgba(220, 38, 38, 0.35)', 'LELANG');
     drawZone(-22, -15, -3, -1, 'rgba(245, 158, 11, 0.34)', 'BENGKEL');
     drawZone(5, -15, 24, -1, 'rgba(56, 189, 248, 0.32)', 'SHOWROOM');

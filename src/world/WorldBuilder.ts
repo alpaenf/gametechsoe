@@ -23,7 +23,8 @@ export interface WorldAnchor {
     | 'build_dealer_truck'
     | 'build_dealer_bus'
     | 'market_booth'
-    | 'spbu_wash';
+    | 'spbu_wash'
+    | 'home_bed';
   label: string;
   x: number;
   z: number;
@@ -62,6 +63,7 @@ export interface BuiltWorldHub {
   auctionCarSpots: readonly WorldSpot[];
   codSpots: readonly WorldSpot[];
   junkyardSpots: readonly WorldSpot[];
+  playerHomeSpot: WorldSpot;
   anchors: readonly WorldAnchor[];
   partsClerkSpot: WorldSpot;
   spbuClerkSpot: WorldSpot;
@@ -150,6 +152,12 @@ export const JUNKYARD_CAR_SPOTS: readonly WorldSpot[] = [
   { x: -42.5, z: 56.5, ry: 0.2 },
   { x: -53.0, z: 63.5, ry: Math.PI / 2 },
 ];
+
+export const PLAYER_HOME_SPOT: WorldSpot = {
+  x: 47.0,
+  z: -41.2,
+  ry: 0,
+};
 
 /**
  * Builds an expansive 2D multi-block automotive district with intersecting roads,
@@ -813,6 +821,52 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 5.2, 0.05, 8.2, sidewalkMat, 56.5, 0.01, 12.2);
   buildHouse(56.5, 19.6, houseRoofA, false);
 
+  // === ZONE 5B: WALK-IN PLAYER HOME / RUMAH PEMILIK (North-East Lot x: 39..59, z: -49..-31) ===
+  // Yard lawn pad, concrete walkway out to North Ave, and personal carport driveway
+  addBlock(root, 20.0, 0.05, 18.0, parkGrassMat, 49.0, 0.01, -40.2);
+  addBlock(root, 2.8, 0.07, 10.2, sidewalkMat, 48.0, 0.03, -34.2);
+  addBlock(root, 4.8, 0.07, 9.6, concreteMat, 55.4, 0.03, -37.2);
+  addBlock(root, 4.6, 0.14, 5.4, roofMat, 55.4, 3.05, -40.2);
+  addBlock(root, 0.2, 3.0, 0.2, chromeMat, 57.5, 1.5, -37.8, true);
+  addBlock(root, 0.2, 3.0, 0.2, chromeMat, 57.5, 1.5, -42.6, true);
+  // Warm indoor tile floor
+  addBlock(root, 9.0, 0.12, 7.4, housePlinthMat, 48.0, 0.06, -41.5);
+  addBlock(root, 8.6, 0.08, 7.0, woodDoorMat, 48.0, 0.1, -41.5);
+  // Perimeter walls with 2.2m open front entrance doorway (x = 46.9..49.1, z = -37.8)
+  addBlock(root, 9.2, 3.4, 0.36, houseWallMat, 48.0, 1.7, -45.2, true); // Back wall
+  addBlock(root, 0.36, 3.4, 7.4, houseWallMat, 43.5, 1.7, -41.5, true); // West wall
+  addBlock(root, 0.36, 3.4, 7.4, houseWallMat, 52.5, 1.7, -41.5, true); // East wall
+  addBlock(root, 3.4, 3.4, 0.36, houseWallMat, 45.2, 1.7, -37.8, true); // Front-left wall
+  addBlock(root, 3.4, 3.4, 0.36, houseWallMat, 50.8, 1.7, -37.8, true); // Front-right wall
+  addBlock(root, 2.4, 0.9, 0.38, houseWallMat, 48.0, 2.95, -37.8); // Doorway lintel
+  addBlock(root, 0.14, 2.5, 0.14, woodDoorMat, 46.95, 1.25, -37.8);
+  addBlock(root, 0.14, 2.5, 0.14, woodDoorMat, 49.05, 1.25, -37.8);
+  // Front windows, side windows & covered porch
+  addFramedWindow(root, 1.8, 1.2, 45.2, 1.75, -37.64, false, true);
+  addFramedWindow(root, 1.8, 1.2, 50.8, 1.75, -37.64, false, true);
+  addFramedWindow(root, 2.2, 1.25, 43.34, 1.75, -41.5, true, true);
+  addFramedWindow(root, 2.2, 1.25, 52.66, 1.75, -41.5, true, true);
+  addBlock(root, 3.4, 0.18, 1.6, houseRoofB, 48.0, 2.75, -36.8);
+  addBlock(root, 0.18, 2.7, 0.18, whiteMat, 46.6, 1.35, -36.2);
+  addBlock(root, 0.18, 2.7, 0.18, whiteMat, 49.4, 1.35, -36.2);
+  addWallSconce(root, 46.5, 2.2, -37.55, 1);
+  addWallSconce(root, 49.5, 2.2, -37.55, 1);
+  // Roof above (elevated cleanly)
+  addBlock(root, 9.9, 0.4, 8.2, houseRoofB, 48.0, 3.6, -41.5);
+  addBlock(root, 7.6, 0.38, 5.8, houseRoofB, 48.0, 3.98, -41.5);
+  // Bedroom & Interior Furnishings: Bed, Pillow, Blanket, Nightstand + Lamp, Desk, Laptop & Sofa
+  addBlock(root, 1.65, 0.46, 2.25, darkTrimMat, 44.9, 0.25, -43.2, true); // Bed frame
+  addBlock(root, 1.5, 0.18, 2.05, whiteMat, 44.9, 0.56, -43.2); // Mattress
+  addBlock(root, 1.15, 0.12, 0.45, whiteMat, 44.9, 0.7, -44.0); // Pillow
+  addBlock(root, 1.52, 0.14, 1.25, stripeMat, 44.9, 0.66, -42.7); // Warm blanket
+  addBlock(root, 0.65, 0.58, 0.65, woodDoorMat, 46.1, 0.29, -44.2, true); // Nightstand
+  addBlock(root, 0.24, 0.3, 0.24, lampBulbMat, 46.1, 0.73, -44.2); // Bedside lamp
+  addBlock(root, 1.6, 0.76, 0.8, woodDoorMat, 50.6, 0.38, -43.8, true); // Work desk
+  addBlock(root, 0.55, 0.36, 0.08, coolLedMat, 50.6, 0.96, -43.8); // Laptop monitor
+  addBlock(root, 2.2, 0.04, 1.7, blueMat, 50.4, 0.14, -40.8); // Living rug
+  addBlock(root, 1.9, 0.65, 0.85, wallAccentMat, 50.7, 0.35, -39.6, true); // Sofa
+  addBlock(root, 0.36, 0.62, 0.18, blueMat, 49.8, 0.55, -36.2); // Mailbox post
+
   addBlock(root, 5.2, 0.05, 7.5, sidewalkMat, 40.0, 0.01, -34.0);
   buildHouse(40.0, -42.5, houseRoofB, true);
 
@@ -1293,6 +1347,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addSign('HOTEL OTOMOTIF', '#1e1b4b', '#fbbf24', -74.8, 14.5, -15.0, Math.PI / 2, 7.4, 1.35);
   addSign('APARTEMEN TIMUR', '#0f766e', '#99f6e4', 76.0, 11.2, -14.0, -Math.PI / 2, 7.4, 1.35);
   addSign('LAPAK MOBIL RONGSOK', '#78350f', '#fbbf24', -49.5, 3.5, 51.8, Math.PI, 6.8, 1.3);
+  addSign('RUMAH PEMILIK', '#0f172a', '#38bdf8', 48.0, 4.15, -37.2, 0, 5.4, 1.15);
 
   const motoSignObj = addSign('DEALER MOTOR', '#0f172a', '#3b82f6', -11.0, 5.1, 42.1, Math.PI, 6.8, 1.3, motoDealerBuiltGroup);
   const truckSignObj = addSign('DEALER TRUK', '#0f172a', '#f59e0b', -46.5, 5.7, 44.2, Math.PI, 7.6, 1.35, truckDealerBuiltGroup);
@@ -1332,6 +1387,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     { id: 'build_dealer_bus', label: 'Lahan Dealer Bus (Lv.4)', x: 36.5, z: 33.0, radius: 3.2 },
     { id: 'market_booth', label: 'Loket Bursa Pasar Mobil', x: -1.8, z: 11.8, radius: 3.2 },
     { id: 'spbu_wash', label: 'SPBU Cuci & Cek Cepat', x: -45.0, z: -38.5, radius: 4.5 },
+    { id: 'home_bed', label: 'Kasur & Rumah Pribadi', x: 46.8, z: -41.8, radius: 2.8 },
   ];
 
   return {
@@ -1361,6 +1417,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     auctionCarSpots: AUCTION_CAR_SPOTS,
     codSpots: COD_MEETUP_SPOTS,
     junkyardSpots: JUNKYARD_CAR_SPOTS,
+    playerHomeSpot: PLAYER_HOME_SPOT,
     anchors,
     partsClerkSpot: { x: -16.5, z: 14.3, ry: Math.PI },
     spbuClerkSpot: { x: -43.2, z: -39.5, ry: -Math.PI / 2 },

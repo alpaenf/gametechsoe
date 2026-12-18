@@ -6,6 +6,7 @@ import { formatIDR } from '@/utils/format';
 import type { DayTimeSnapshot } from '@/world/DayNightCycle';
 
 export type QuickZoneId =
+  | 'home'
   | 'workshop'
   | 'showroom'
   | 'market'
@@ -45,6 +46,7 @@ const PHONE_APPS: readonly {
 ];
 
 const GPS_ZONES: readonly { id: QuickZoneId; label: string }[] = [
+  { id: 'home', label: 'Rumahku' },
   { id: 'workshop', label: 'Bengkel' },
   { id: 'showroom', label: 'Showroom' },
   { id: 'market', label: 'Pasar Mobil' },

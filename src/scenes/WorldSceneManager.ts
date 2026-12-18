@@ -145,7 +145,8 @@ export type InteractionTarget =
         | 'build_dealer_truck'
         | 'build_dealer_bus'
         | 'market_booth'
-        | 'spbu_wash';
+        | 'spbu_wash'
+        | 'home_bed';
       label: string;
       actionText: string;
       x: number;
@@ -502,8 +503,8 @@ export class WorldSceneManager {
     this.onTimeUpdate = cb;
   }
 
-  resetMorning(): void {
-    this.dayNight.resetMorning();
+  resetMorning(startHour = 7.5): void {
+    this.dayNight.resetMorning(startHour);
     this.lastTimeText = '';
   }
 
@@ -1212,12 +1213,21 @@ export class WorldSceneManager {
       | 'downtown'
       | 'city_park'
       | 'south_plaza'
-      | 'junkyard',
+      | 'junkyard'
+      | 'home',
   ): void {
     if (this.isDriving()) {
       this.exitDrivenVehicle();
     }
-    if (zone === 'workshop') {
+    if (zone === 'home') {
+      this.player.position.set(
+        this.world.playerHomeSpot.x,
+        0,
+        this.world.playerHomeSpot.z,
+      );
+      this.player.facingYaw = this.world.playerHomeSpot.ry;
+      this.player.rig.root.rotation.y = this.world.playerHomeSpot.ry;
+    } else if (zone === 'workshop') {
       this.player.position.set(-10.5, 0, -0.5);
     } else if (zone === 'showroom') {
       this.player.position.set(14.8, 0, 0.2);
@@ -2000,6 +2010,9 @@ export class WorldSceneManager {
         actionText = 'Buka Daftar Bursa Pasar';
       } else if (anchor.id === 'spbu_wash') {
         actionText = 'SPBU Cuci & Cek Cepat';
+      } else if (anchor.id === 'home_bed') {
+        label = 'Rumah Pemilik · Tempat Tidur';
+        actionText = 'Tidur & Lanjut Hari Berikutnya';
       } else if (anchor.id === 'build_dealer_moto') {
         label = state.businessLevel >= 2 ? 'Lahan Dealer Motor (Siap Bangun)' : 'Lahan Dealer Motor (Butuh Lv.2)';
         actionText = 'Dirikan Dealer Motor';
