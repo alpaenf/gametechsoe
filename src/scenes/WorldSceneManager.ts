@@ -1300,6 +1300,9 @@ export class WorldSceneManager {
       }
     }
 
+    const parkedX = this.drive.position.x;
+    const parkedZ = this.drive.position.z;
+    const parkedHeading = this.drive.heading;
     const { exitX, exitZ } = this.drive.exitVehicle();
     const safePos = resolveCircleCollisions(
       exitX,
@@ -1310,10 +1313,46 @@ export class WorldSceneManager {
     );
     this.player.position.set(safePos.x, 0, safePos.z);
     this.player.rig.root.position.copy(this.player.position);
+
+    if (mesh && vid !== TOW_TRUCK_PSEUDO_VEHICLE.id) {
+      mesh.position.set(parkedX, 0.04, parkedZ);
+      mesh.rotation.y = parkedHeading;
+      const vehicle = this.ownedVehiclesById.get(vid);
+      const collider = this.vehicleCollidersById.get(vid);
+      if (vehicle && collider) {
+        const halfWidth = vehicle.category === 'moto' ? 0.55 : vehicle.category === 'bus' ? 1.2 : 1.15;
+        const halfDepth =
+          vehicle.category === 'moto'
+            ? 1.1
+            : vehicle.category === 'bus'
+              ? 2.85
+              : vehicle.category === 'truck'
+                ? 2.6
+                : 2.1;
+        const rotated = Math.abs(Math.sin(parkedHeading)) > 0.6;
+        const extentX = rotated ? halfDepth : halfWidth;
+        const extentZ = rotated ? halfWidth : halfDepth;
+        collider.minX = parkedX - extentX;
+        collider.maxX = parkedX + extentX;
+        collider.minZ = parkedZ - extentZ;
+        collider.maxZ = parkedZ + extentZ;
+      }
+      const target = this.targets.find(
+        (item) =>
+          (item.kind === 'workshop_vehicle' || item.kind === 'showroom_vehicle') &&
+          item.id === vid,
+      );
+      if (target) {
+        target.x = parkedX;
+        target.z = parkedZ;
+      }
+    }
+
     this.player.setVisibleMesh(
       this.exploreMode && this.cameraRig.mode === 'third_person',
     );
     this.headlightSpot.intensity = 0;
+    this.evaluateProximity();
   }
 
   startNegotiationFocus(npcTargetId: string, mood: NpcAnimationMood = 'talking'): void {

@@ -1201,6 +1201,7 @@ export class UIManager {
       this.worldSceneOrNull.exitDrivenVehicle();
     }
     this.refreshControlLayers();
+    this.refreshInteractButton();
     if (wasTestDrive && returnCb) {
       returnCb();
     }

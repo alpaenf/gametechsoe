@@ -3,6 +3,7 @@ import type { GameSession } from '@/core/GameSession';
 import type { AppView, StaffId } from '@/core/Types';
 import { BUSINESS_UPGRADES } from '@/data/progression.config';
 import { STAFF_ROLES, TEAM_LOUNGE_COST } from '@/systems/StaffService';
+import { getBusinessFlowSnapshot } from '@/systems/BusinessFlowService';
 import { renderIcon } from '@/ui/icons';
 import { formatIDR } from '@/utils/format';
 
@@ -18,6 +19,7 @@ export function renderDashboardView(
   const nextLvl = session.progression.getNextLevelConfig();
   const srCount = session.inventory.getShowroomVehicles().length;
   const wsCount = session.inventory.getWorkshopVehicles().length;
+  const businessFlow = getBusinessFlowSnapshot(session);
 
   stage.innerHTML = `
     <section class="full-panel">
@@ -38,6 +40,38 @@ export function renderDashboardView(
           <div style="font-size:13.5px;font-weight:800;margin-top:2px;">${state.dailyEvent.headline}</div>
           <div class="panel-sub">${state.dailyEvent.detail}</div>
         </div>
+
+        <section class="business-flow" aria-labelledby="business-flow-heading">
+          <div class="business-flow-priority">
+            <div>
+              <div class="kpi-label" id="business-flow-heading">Fokus Usaha</div>
+              <strong class="business-flow-title">${businessFlow.priorityTitle}</strong>
+              <div class="panel-sub">${businessFlow.priorityDescription}</div>
+            </div>
+            <button type="button" class="btn btn-primary" data-business-flow-action="priority">${businessFlow.priorityAction}</button>
+          </div>
+          <div class="business-flow-stages" aria-label="Tahapan usaha">
+            ${businessFlow.stages
+              .map(
+                (flowStage) => `
+                  <button
+                    type="button"
+                    class="business-flow-stage${flowStage.id === businessFlow.activeStageId ? ' is-active' : ''}"
+                    data-business-flow-view="${flowStage.view}"
+                    aria-current="${flowStage.id === businessFlow.activeStageId ? 'step' : 'false'}"
+                  >
+                    <span class="business-flow-stage-head">
+                      <span>${flowStage.title}</span>
+                      ${flowStage.id === businessFlow.activeStageId ? '<span class="business-flow-current">Fokus</span>' : ''}
+                    </span>
+                    <strong>${flowStage.value}</strong>
+                    <span class="business-flow-detail">${flowStage.detail}</span>
+                  </button>
+                `,
+              )
+              .join('')}
+          </div>
+        </section>
 
         <div class="kpi-row">
           <div class="kpi-tile">
@@ -221,6 +255,19 @@ export function renderDashboardView(
       </div>
     </section>
   `;
+
+  stage.querySelectorAll<HTMLButtonElement>('[data-business-flow-view]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const view = button.dataset.businessFlowView as AppView | undefined;
+      if (!view) return;
+      sfx.play('click');
+      onNavigate(view);
+    });
+  });
+  stage.querySelector('[data-business-flow-action="priority"]')?.addEventListener('click', () => {
+    sfx.play('click');
+    onNavigate(businessFlow.priorityView);
+  });
 
   stage.querySelector('#dash-market')?.addEventListener('click', () => {
     sfx.play('click');
