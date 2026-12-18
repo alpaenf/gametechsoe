@@ -114,7 +114,7 @@ export function renderMainMenu(
               <div class="lp-kicker">Simulator Dealership &amp; Restorasi 3D</div>
               <h1 class="lp-title">Bangun kerajaan showroom otomotif dari garasi kecil.</h1>
               <p class="lp-lead">
-                Mulai dengan modal ${formatIDR(STARTING_CAPITAL_IDR)}. Berburu kendaraan bekas di pasar maupun perumahan, perbaiki bodi dan mesin di bengkel, negosiasikan harga langsung dengan pembeli, hingga membuka dealer khusus Motor, Truk, dan Bus.
+                Mulai dengan modal ${formatIDR(STARTING_CAPITAL_IDR)}. Beli kendaraan dari pasar, perumahan, atau lelang, siapkan di bengkel, lalu pajang dan negosiasikan tawaran pembeli. Gaji staf dan bunga pinjaman ikut dihitung dalam arus kas harian.
               </p>
               <div class="lp-cta-row">
                 ${
@@ -197,10 +197,10 @@ export function renderMainMenu(
             <div>
               <h2 class="lp-section-title">Kota 3D dengan siklus siang-malam dan kokpit interaktif.</h2>
               <p class="lp-section-copy">
-                Karakter pemilik bisa berjalan bebas antar gedung, membuka kap mesin dan pintu mobil untuk inspeksi, lalu mengendarai unit dengan tampilan orang ketiga maupun kamera interior berspeedometer aktif.
+                Atur nama, gender, dan tampilan karakter. Jelajahi kota, periksa kendaraan dengan membuka kap dan pintu, lalu kemudikan unit memakai kamera orang ketiga atau kokpit dengan speedometer aktif.
               </p>
               <p class="lp-section-copy">
-                Gunakan Smartphone di layar untuk membuka menu Bengkel, Bursa, Sparepart, Keuangan, atau berpindah cepat lewat GPS ke seluruh blok kota.
+                Staf berjalan menuju pos kerja sesuai perannya selama jam operasional, lalu kembali ke area rumah setelah shift. Gunakan Smartphone untuk membuka Bengkel, Bursa, Sparepart, Keuangan, atau GPS.
               </p>
             </div>
             <ul class="lp-zone-list">
@@ -218,7 +218,11 @@ export function renderMainMenu(
               </li>
               <li class="lp-zone-item">
                 <div class="lp-zone-name">Cabang Motor, Truk &amp; Bus</div>
-                <div class="lp-zone-role">Tiga lahan khusus di South Ave yang dapat dibangun pada Bisnis Lv.2, Lv.3, dan Lv.4.</div>
+                <div class="lp-zone-role">Bangun dealer Truk mulai Bisnis Lv.1, Motor di Lv.2, dan Bus di Lv.4.</div>
+              </li>
+              <li class="lp-zone-item">
+                <div class="lp-zone-name">Bank Sentral &amp; Keuangan</div>
+                <div class="lp-zone-role">Ajukan kredit dengan bunga dan tenor berbeda, bayar pinjaman, lalu pantau gaji dan transaksi usaha.</div>
               </li>
               <li class="lp-zone-item">
                 <div class="lp-zone-name">SPBU &amp; Lintasan Uji Coba</div>
@@ -249,8 +253,8 @@ export function renderMainMenu(
               </article>
               <article class="lp-step">
                 <div class="lp-step-num">04</div>
-                <h3 class="lp-step-title">Rekrut Staf &amp; Cabang</h3>
-                <p class="lp-step-desc">Naikkan level reputasi untuk merekrut mekanik, sales, dan membuka cabang Motor, Truk, serta Bus.</p>
+                <h3 class="lp-step-title">Kelola Staf &amp; Arus Kas</h3>
+                <p class="lp-step-desc">Rekrut staf tanpa biaya awal, bayar gaji setiap hari, dan manfaatkan keahlian mereka. Ikuti fokus usaha dari persiapan hingga penjualan, atau ajukan pinjaman Bank Sentral untuk kebutuhan modal.</p>
               </article>
             </div>
           </div>
