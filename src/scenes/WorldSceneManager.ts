@@ -299,6 +299,7 @@ export class WorldSceneManager {
   >();
   private readonly parkedOverrides = new Map<string, WorldSpot>();
   private readonly lastVehicleLocation = new Map<string, string>();
+  private readonly lastVehicleWorkshopZone = new Map<string, string>();
   private readonly lastVehicleClean = new Map<string, number>();
   private readonly particleBursts: ActiveParticleBurst[] = [];
   private readonly staffRigsById = new Map<StaffId, CharacterRig>();
@@ -873,7 +874,7 @@ export class WorldSceneManager {
     if (mesh) {
       const px = this.drive.position.x;
       const pz = this.drive.position.z;
-      const inWorkshopApron = px >= -24 && px <= -1 && pz >= -18 && pz <= 4.5;
+      const inWorkshopApron = px >= -24 && px <= 3.5 && pz >= -15.5 && pz <= 1.2;
       if (inWorkshopApron) {
         this.parkedOverrides.delete(vid);
       } else {
@@ -1288,7 +1289,7 @@ export class WorldSceneManager {
       this.player.facingYaw = this.world.playerHomeSpot.ry;
       this.player.rig.root.rotation.y = this.world.playerHomeSpot.ry;
     } else if (zone === 'workshop') {
-      this.player.position.set(-10.5, 0, -0.5);
+      this.player.position.set(-10.5, 0, -5.8);
     } else if (zone === 'showroom') {
       this.player.position.set(14.8, 0, 0.2);
     } else if (zone === 'market') {
@@ -1454,6 +1455,12 @@ export class WorldSceneManager {
         if (state.staff.includes('staff_driver')) driverDeliveries.push(v.id);
       }
       this.lastVehicleLocation.set(v.id, v.location);
+      const curWsZone = v.workshopZone ?? 'terrace';
+      const prevWsZone = this.lastVehicleWorkshopZone.get(v.id);
+      if (prevWsZone && prevWsZone !== curWsZone) {
+        this.parkedOverrides.delete(v.id);
+      }
+      this.lastVehicleWorkshopZone.set(v.id, curWsZone);
     }
 
     const spawnVehicleAt = (
@@ -1559,17 +1566,22 @@ export class WorldSceneManager {
       this.npcNamesById.set(v.id, `${sellerName} · Penjual`);
     });
 
-    // 2. Workshop vehicles
-    const wsList = state.vehicles
-      .filter((v) => v.location === 'workshop')
-      .slice(0, this.world.workshopSpots.length);
-    wsList.forEach((v, idx) => {
+    // 2. Workshop vehicles: 2 Indoor Lift Bays vs Expanded Open Terrace Queue
+    const allWsList = state.vehicles.filter((v) => v.location === 'workshop');
+    const bayVehicles = allWsList
+      .filter((v) => v.workshopZone === 'bay')
+      .slice(0, this.world.workshopLiftSpots.length);
+    const terraceVehicles = allWsList.filter(
+      (v) => !bayVehicles.some((b) => b.id === v.id),
+    );
+
+    bayVehicles.forEach((v, idx) => {
       this.ownedVehiclesById.set(v.id, v);
       const override = this.parkedOverrides.get(v.id);
-      const spot = override ?? this.world.workshopSpots[idx];
+      const spot = override ?? this.world.workshopLiftSpots[idx];
       if (!spot) return;
       const overall = calcOverallCondition(v.cond, v.category);
-      const statusTag = overall >= 85 ? 'Siap Pajang' : 'Perlu Servis';
+      const statusTag = overall >= 85 ? 'Siap Pajang' : `Lift Bay ${idx + 1}`;
       spawnVehicleAt(
         v,
         spot.x,
@@ -1577,6 +1589,29 @@ export class WorldSceneManager {
         spot.ry,
         'workshop_vehicle',
         `Perbaiki ${v.name}`,
+        `${v.name} · ${overall}% (${statusTag})`,
+        override ? 0 : (spot.y ?? 0),
+      );
+    });
+
+    terraceVehicles.forEach((v, idx) => {
+      this.ownedVehiclesById.set(v.id, v);
+      const override = this.parkedOverrides.get(v.id);
+      const spot =
+        override ??
+        this.world.workshopTerraceSpots[
+          idx % this.world.workshopTerraceSpots.length
+        ];
+      if (!spot) return;
+      const overall = calcOverallCondition(v.cond, v.category);
+      const statusTag = overall >= 85 ? 'Siap Pajang' : `Antrean Teras #${idx + 1}`;
+      spawnVehicleAt(
+        v,
+        spot.x,
+        spot.z,
+        spot.ry,
+        'workshop_vehicle',
+        `Cek / Masukkan ${v.name}`,
         `${v.name} · ${overall}% (${statusTag})`,
         override ? 0 : (spot.y ?? 0),
       );
@@ -1805,7 +1840,7 @@ export class WorldSceneManager {
           pantsColor: 0x1e293b, hairStyle: 'hijab', hairColor: 0x134e4a,
           clothing: 'vest', accessory: 'sponge', hatColor: null,
         },
-        spot: { x: -10.8, z: -7.5, ry: -Math.PI / 2 },
+        spot: { x: -10.8, z: -10.5, ry: -Math.PI / 2 },
       },
       {
         id: 'staff_accountant',
@@ -1814,7 +1849,7 @@ export class WorldSceneManager {
           pantsColor: 0x0f172a, hairStyle: 'short', clothing: 'suit',
           tieColor: 0x38bdf8, glasses: true, accessory: 'clipboard', hatColor: null,
         },
-        spot: { x: -5.8, z: -9.2, ry: 0.35 },
+        spot: { x: -4.8, z: -9.5, ry: 0.35 },
       },
       {
         id: 'staff_stock_manager',

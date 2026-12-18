@@ -50,15 +50,52 @@ describe('Online Car Shop, 2-Post Lifts, Terrace & Tow Truck Requirement', () =>
     expect(nextOffers.some((o) => o.isOnlineOrder)).toBe(true);
   });
 
-  it('builds 2 hydraulic lift arms inside Workshop and 3D Tow Truck group', () => {
+  it('builds 2 indoor hydraulic lift bays, 6 expanded open terrace queue slots, and Tow Truck group', () => {
     const world = buildCompactDealershipWorld();
     expect(world.workshopLiftArms.length).toBe(2);
     expect(world.workshopLiftArms[0]!.bayX).toBe(-13.5);
-    expect(world.workshopLiftArms[0]!.bayZ).toBe(-10.5);
+    expect(world.workshopLiftArms[0]!.bayZ).toBe(-11.0);
     expect(world.workshopLiftArms[1]!.bayX).toBe(-7.5);
-    expect(world.workshopLiftArms[1]!.bayZ).toBe(-10.5);
+    expect(world.workshopLiftArms[1]!.bayZ).toBe(-11.0);
+    expect(world.workshopLiftSpots.length).toBe(2);
+    expect(world.workshopTerraceSpots.length).toBe(6);
     expect(world.towTruckGroup).toBeDefined();
     expect(world.towTruckGroup.children.length).toBeGreaterThan(0);
+  });
+
+  it('queues newly purchased vehicles on the open terrace and caps indoor service lifts at 2', () => {
+    const session = new GameSession();
+    session.startNewGame('Antrean Bengkel', 'free');
+    session.store.update((draft) => {
+      draft.balance = 500_000_000;
+      draft.upgrades.push('garage_1', 'garage_2');
+    }, 'test:fund_garage');
+
+    const cheapIds = session.store
+      .getState()
+      .marketListings.slice(0, 3)
+      .map((v) => v.id);
+    const bought = cheapIds.map((id) => session.marketplace.buyVehicle(id)!);
+    expect(bought.length).toBe(3);
+
+    // All 3 newly purchased units start on the Open Terrace Queue, 0 inside indoor bays
+    expect(session.workshop.getIndoorBayVehicles().length).toBe(0);
+    expect(session.workshop.getTerraceQueueVehicles().length).toBe(3);
+
+    // Starting repair pulls unit #1 and unit #2 into the 2 indoor lift bays
+    expect(session.workshop.repairComponent(bought[0]!.id, 'clean')).toBe(true);
+    expect(session.workshop.repairComponent(bought[1]!.id, 'clean')).toBe(true);
+    expect(session.workshop.getIndoorBayVehicles().length).toBe(2);
+    expect(session.workshop.getTerraceQueueVehicles().length).toBe(1);
+
+    // Unit #3 waits in terrace queue while both indoor lifts are occupied
+    expect(session.workshop.repairComponent(bought[2]!.id, 'clean')).toBe(false);
+
+    // Moving unit #1 back to the open terrace frees a lift bay so unit #3 can enter & repair
+    expect(session.workshop.moveVehicleWorkshopZone(bought[0]!.id, 'terrace')).toBe(true);
+    expect(session.workshop.getIndoorBayVehicles().length).toBe(1);
+    expect(session.workshop.repairComponent(bought[2]!.id, 'clean')).toBe(true);
+    expect(session.workshop.getIndoorBayVehicles().length).toBe(2);
   });
 
   it('gates junkyard purchases behind the Mobil Derek upgrade', () => {

@@ -33,8 +33,12 @@ export interface RepairOptions {
   finish?: PaintFinish;
 }
 
+/** Maximum vehicles that fit concurrently on the 2 indoor hydraulic service lifts. */
+export const WORKSHOP_INDOOR_LIFT_CAP = 2;
+
 /**
- * Handles component repairs, repainting, detailing, and battery boosts in the workshop.
+ * Handles component repairs, repainting, detailing, battery boosts, and
+ * indoor service bay queuing in the workshop.
  */
 export class WorkshopService {
   private readonly store: GameStore;
@@ -55,6 +59,56 @@ export class WorkshopService {
     this.spareparts = spareparts;
     this.staff = staff;
     this.bus = bus;
+  }
+
+  getIndoorBayVehicles(): Vehicle[] {
+    return this.store
+      .getState()
+      .vehicles.filter((v) => v.location === 'workshop' && v.workshopZone === 'bay');
+  }
+
+  getTerraceQueueVehicles(): Vehicle[] {
+    return this.store
+      .getState()
+      .vehicles.filter((v) => v.location === 'workshop' && v.workshopZone !== 'bay');
+  }
+
+  moveVehicleWorkshopZone(vehicleId: string, dest: 'bay' | 'terrace'): boolean {
+    const state = this.store.getState();
+    const target = state.vehicles.find((v) => v.id === vehicleId);
+    if (!target || target.location !== 'workshop') return false;
+
+    const currentZone = target.workshopZone ?? 'terrace';
+    if (currentZone === dest) return true;
+
+    if (dest === 'bay' && this.getIndoorBayVehicles().length >= WORKSHOP_INDOOR_LIFT_CAP) {
+      this.bus.emit('toast:show', {
+        message: `Bay Lift dalam Bengkel penuh (${WORKSHOP_INDOOR_LIFT_CAP}/${WORKSHOP_INDOOR_LIFT_CAP}). Keluarkan 1 unit ke Teras atau Showroom dulu!`,
+        level: 'error',
+      });
+      return false;
+    }
+
+    this.store.update((draft) => {
+      const v = draft.vehicles.find((x) => x.id === vehicleId);
+      if (v && v.location === 'workshop') {
+        v.workshopZone = dest;
+      }
+    }, `workshop:to_${dest}`);
+
+    this.bus.emit('toast:show', {
+      message:
+        dest === 'bay'
+          ? `${target.name} dimasukkan ke Lift Servis dalam Bengkel.`
+          : `${target.name} dipindahkan ke Teras Terbuka Bengkel.`,
+      level: dest === 'bay' ? 'success' : 'info',
+    });
+    return true;
+  }
+
+  private ensureVehicleInIndoorBay(target: Vehicle): boolean {
+    if (target.location !== 'workshop' || target.workshopZone === 'bay') return true;
+    return this.moveVehicleWorkshopZone(target.id, 'bay');
   }
 
   getRepairQuote(vehicle: Vehicle, compKey: ComponentKey): RepairQuote {
@@ -106,6 +160,7 @@ export class WorkshopService {
     const state = this.store.getState();
     const target = state.vehicles.find((v) => v.id === vehicleId);
     if (!target) return false;
+    if (!this.ensureVehicleInIndoorBay(target)) return false;
 
     const quote = this.getRepairQuote(target, compKey);
     if (compKey !== 'paint' && quote.currentCond >= 100) {
@@ -188,6 +243,7 @@ export class WorkshopService {
     const state = this.store.getState();
     const target = state.vehicles.find((v) => v.id === vehicleId);
     if (!target || target.cond.engine >= 100) return false;
+    if (!this.ensureVehicleInIndoorBay(target)) return false;
 
     if (this.spareparts.getStock('battery') <= 0) {
       this.bus.emit('toast:show', {
@@ -230,6 +286,7 @@ export class WorkshopService {
     const state = this.store.getState();
     const target = state.vehicles.find((v) => v.id === vehicleId);
     if (!target) return false;
+    if (!this.ensureVehicleInIndoorBay(target)) return false;
 
     const fee = kind === 'wash' ? 150_000 : 350_000;
     const desc =

@@ -56,6 +56,8 @@ export interface BuiltWorldHub {
   staticColliders: AABB2D[];
   worldBounds: AABB2D;
   workshopSpots: readonly WorldSpot[];
+  workshopLiftSpots: readonly WorldSpot[];
+  workshopTerraceSpots: readonly WorldSpot[];
   showroomSpots: readonly WorldSpot[];
   motoDealerSpots: readonly WorldSpot[];
   truckDealerSpots: readonly WorldSpot[];
@@ -83,13 +85,23 @@ export const WORLD_BOUNDS: AABB2D = {
   maxZ: 78,
 };
 
+export const WORKSHOP_LIFT_SPOTS: readonly WorldSpot[] = [
+  { x: -13.5, z: -11.0, ry: 0 },
+  { x: -7.5, z: -11.0, ry: 0 },
+];
+
+export const WORKSHOP_TERRACE_SPOTS: readonly WorldSpot[] = [
+  { x: -11.1, z: -3.3, ry: 0 },
+  { x: -6.9, z: -3.3, ry: 0 },
+  { x: -15.3, z: -3.3, ry: 0 },
+  { x: -2.7, z: -3.3, ry: 0 },
+  { x: -19.5, z: -3.3, ry: 0 },
+  { x: 1.5, z: -3.3, ry: 0 },
+];
+
 export const WORKSHOP_PARKING_SPOTS: readonly WorldSpot[] = [
-  { x: -13.5, z: -10.5, ry: 0 },
-  { x: -7.5, z: -10.5, ry: 0 },
-  { x: -13.5, z: -3.5, ry: Math.PI / 2 },
-  { x: -7.5, z: -3.5, ry: -Math.PI / 2 },
-  { x: -19.0, z: -10.5, ry: 0 },
-  { x: -19.0, z: -3.5, ry: 0 },
+  ...WORKSHOP_LIFT_SPOTS,
+  ...WORKSHOP_TERRACE_SPOTS.slice(0, 4),
 ];
 
 export const SHOWROOM_PARKING_SPOTS: readonly WorldSpot[] = [
@@ -498,84 +510,88 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     }
   }
 
-  // === ZONE 1: DETAILED HD WORKSHOP / RESTORATION GARAGE (Solid Enclosed Walls + Car Entry Gates + Scissor Lifts) ===
-  addBlock(root, 19.4, 0.08, 14.2, concreteMat, -12.5, 0.02, -8.0);
+  // === ZONE 1: DETAILED HD WORKSHOP / RESTORATION GARAGE (Solid Enclosed Walls + 2 Indoor Hydraulic Lift Bays) ===
+  addBlock(root, 19.4, 0.08, 8.4, concreteMat, -12.5, 0.02, -10.9);
   // Structural concrete back wall (z = -15.0), west wall (x = -22.0), & solid east partition wall (x = -3.0)
   addBlock(root, 19.6, 4.9, 0.52, wallMat, -12.5, 2.45, -15.0, true);
   addBlock(root, 19.2, 1.15, 0.58, wallAccentMat, -12.5, 0.58, -14.95);
-  addBlock(root, 0.52, 4.9, 14.4, wallMat, -22.0, 2.45, -8.0, true);
-  addBlock(root, 0.52, 4.9, 14.4, wallMat, -3.0, 2.45, -8.0, true);
-  addBlock(root, 0.58, 1.15, 13.8, wallAccentMat, -3.05, 0.58, -8.0);
+  addBlock(root, 0.52, 4.9, 8.6, wallMat, -22.0, 2.45, -10.9, true);
+  addBlock(root, 0.52, 4.9, 8.6, wallMat, -3.0, 2.45, -10.9, true);
+  addBlock(root, 0.58, 1.15, 8.0, wallAccentMat, -3.05, 0.58, -10.9);
   // Roof slab + solid front upper lintel wall (zero gaps above gates!) + vent fan + exhaust pipe
-  addBlock(root, 19.8, 0.36, 14.6, roofMat, -12.5, 4.98, -8.0);
-  addBlock(root, 19.6, 1.25, 0.44, wallMat, -12.5, 4.28, -1.2);
-  addBlock(root, 19.8, 0.24, 0.3, stripeMat, -12.5, 5.02, -0.92);
-  addBlock(root, 1.5, 0.45, 1.5, chromeMat, -15.5, 5.32, -10.5);
+  addBlock(root, 19.8, 0.36, 8.8, roofMat, -12.5, 4.98, -10.9);
+  addBlock(root, 19.6, 1.25, 0.44, wallMat, -12.5, 4.28, -6.8);
+  addBlock(root, 19.8, 0.24, 0.3, stripeMat, -12.5, 5.02, -6.52);
+  addBlock(root, 1.5, 0.45, 1.5, chromeMat, -15.5, 5.32, -12.0);
   addBlock(root, 0.4, 1.4, 0.4, darkTrimMat, -19.5, 5.72, -13.5);
-  // Front structural columns & 2 Dedicated Car Entry Bay Gates (Bay 1: x=-13.5, Bay 2: x=-7.5)
-  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -3.1, 2.45, -1.2, true);
-  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -10.6, 2.45, -1.2, true);
-  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -16.8, 2.45, -1.2, true);
-  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -21.9, 2.45, -1.2, true);
+  // Front structural columns & 2 Dedicated Car Entry Bay Gates (Bay 1: x=-13.5, Bay 2: x=-7.5 at z=-6.8)
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -3.1, 2.45, -6.8, true);
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -10.6, 2.45, -6.8, true);
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -16.8, 2.45, -6.8, true);
+  addBlock(root, 0.56, 4.9, 0.56, stripeMat, -21.9, 2.45, -6.8, true);
   // Solid wall infill at far west workshop bay & office corner so zero wall holes exist
-  addBlock(root, 4.8, 4.9, 0.42, wallMat, -19.4, 2.45, -1.2, true);
+  addBlock(root, 4.8, 4.9, 0.42, wallMat, -19.4, 2.45, -6.8, true);
   for (const bx of [-13.7, -7.5]) {
     // Dedicated Car Entry Portal Header LED + Overhead Roll-Up Shutter + Threshold Ramp + Corner Bollards
-    addBlock(root, 5.4, 0.14, 0.34, coolLedMat, bx, 3.62, -1.1);
-    addBlock(root, 5.0, 0.08, 1.1, sidewalkMat, bx, 0.04, -0.75);
-    addBlock(root, 4.6, 0.05, 0.14, stripeMat, bx, 0.06, -1.2);
+    addBlock(root, 5.4, 0.14, 0.34, coolLedMat, bx, 3.62, -6.7);
+    addBlock(root, 5.0, 0.08, 1.1, sidewalkMat, bx, 0.04, -6.35);
+    addBlock(root, 4.6, 0.05, 0.14, stripeMat, bx, 0.06, -6.8);
     for (let s = 0; s < 3; s++) {
-      addBlock(root, 5.2, 0.22, 0.16, chromeMat, bx, 4.45 - s * 0.26, -1.22);
+      addBlock(root, 5.2, 0.22, 0.16, chromeMat, bx, 4.45 - s * 0.26, -6.82);
     }
-    addBlock(root, 0.2, 0.85, 0.2, stripeMat, bx - 2.45, 0.42, -0.65, true);
-    addBlock(root, 0.2, 0.85, 0.2, stripeMat, bx + 2.45, 0.42, -0.65, true);
+    addBlock(root, 0.2, 0.85, 0.2, stripeMat, bx - 2.45, 0.42, -6.25, true);
+    addBlock(root, 0.2, 0.85, 0.2, stripeMat, bx + 2.45, 0.42, -6.25, true);
   }
   // Workshop side office room door (east corner) & clerestory side windows
-  addBlock(root, 2.0, 3.7, 0.36, wallMat, -4.1, 1.85, -1.2);
-  addDetailedDoor(root, -4.1, -1.04, 1, true, true);
-  addFramedWindow(root, 3.2, 1.25, -21.72, 2.75, -10.5, true, true);
-  addFramedWindow(root, 3.2, 1.25, -21.72, 2.75, -5.0, true, true);
-  // === ZONE 1B: TERAS DEPAN BENGKEL (Front Porch Veranda, Canopy Roof & Customer Waiting Bench) ===
-  addBlock(root, 19.8, 0.08, 2.2, concreteMat, -12.5, 0.03, -0.1);
-  addBlock(root, 20.0, 0.22, 2.5, roofMat, -12.5, 4.02, -0.05);
-  addBlock(root, 20.1, 0.14, 0.26, stripeMat, -12.5, 4.14, 1.15);
-  addBlock(root, 18.8, 0.07, 0.22, coolLedMat, -12.5, 3.88, 0.55);
-  for (const px of [-21.9, -16.8, -10.6, -3.1]) {
-    addBlock(root, 0.28, 4.0, 0.28, stripeMat, px, 2.0, 1.0, true);
-    addBlock(root, 0.52, 0.18, 0.52, concreteMat, px, 0.09, 1.0);
+  addBlock(root, 2.0, 3.7, 0.36, wallMat, -4.1, 1.85, -6.8);
+  addDetailedDoor(root, -4.1, -6.64, 1, true, true);
+  addFramedWindow(root, 2.8, 1.25, -21.72, 2.75, -12.4, true, true);
+  addFramedWindow(root, 2.8, 1.25, -21.72, 2.75, -8.8, true, true);
+
+  // === ZONE 1B: TERAS DEPAN BENGKEL TERBUKA (Expanded Open-Air Terrace Queue WITHOUT Canopy) ===
+  addBlock(root, 25.4, 0.08, 7.3, concreteMat, -9.5, 0.025, -3.25);
+  addBlock(root, 25.4, 0.05, 0.16, stripeMat, -9.5, 0.055, -0.05);
+  addBlock(root, 0.16, 0.05, 7.3, stripeMat, 3.12, 0.055, -3.25);
+  // 6 Open-Air Parking Queue Slot Markings on the expanded Workshop Terrace
+  for (const spot of WORKSHOP_TERRACE_SPOTS) {
+    addBlock(root, 3.1, 0.02, 4.7, asphaltMat, spot.x, 0.045, spot.z);
+    addBlock(root, 0.08, 0.025, 4.7, whiteMat, spot.x - 1.55, 0.058, spot.z);
+    addBlock(root, 0.08, 0.025, 4.7, whiteMat, spot.x + 1.55, 0.058, spot.z);
+    addBlock(root, 2.2, 0.08, 0.18, stripeMat, spot.x, 0.075, spot.z - 2.15);
   }
-  // Customer outdoor waiting bench & plant pots on Workshop terrace (east corner clear of bays)
-  addBlock(root, 2.1, 0.44, 0.65, woodDoorMat, -5.2, 0.26, -0.35, true);
-  addBlock(root, 0.55, 0.48, 0.55, canopyMat, -20.5, 0.26, -0.25, true);
+  // Customer outdoor bench tucked clear of parking lanes + corner planters
+  addBlock(root, 2.0, 0.44, 0.6, woodDoorMat, -19.6, 0.26, -6.15, true);
+  addBlock(root, 0.55, 0.48, 0.55, canopyMat, -21.7, 0.26, -0.35, true);
+  addBlock(root, 0.55, 0.48, 0.55, canopyMat, 2.75, 0.26, -0.35, true);
 
   // Overhead bright LED shop light fixtures + front exterior sconces
   for (const lx of [-16.5, -10.5]) {
-    for (const lz of [-4.5, -10.5]) {
+    for (const lz of [-8.8, -12.8]) {
       addBlock(root, 2.4, 0.12, 0.36, darkTrimMat, lx, 4.72, lz);
       addBlock(root, 2.2, 0.08, 0.26, coolLedMat, lx, 4.65, lz);
     }
   }
-  addWallSconce(root, -17.0, 4.8, -0.9, 1);
-  addWallSconce(root, -8.0, 4.8, -0.9, 1);
-  // Hydraulic 2-Post Heavy Car Lifts + Animated Lift Arms inside Bay 1 (-13.5) & Bay 2 (-7.5)
+  addWallSconce(root, -17.0, 4.8, -6.5, 1);
+  addWallSconce(root, -8.0, 4.8, -6.5, 1);
+  // Hydraulic 2-Post Heavy Car Lifts + Animated Lift Arms inside Bay 1 (-13.5, -11.0) & Bay 2 (-7.5, -11.0)
   const workshopLiftArms: { bayX: number; bayZ: number; group: THREE.Group }[] = [];
   for (const lx of [-13.5, -7.5]) {
-    addBlock(root, 2.2, 0.08, 4.2, darkTrimMat, lx, 0.04, -10.5);
+    addBlock(root, 2.2, 0.08, 4.2, darkTrimMat, lx, 0.04, -11.0);
     // Twin heavy blue 2-post hydraulic columns flanking each bay
-    addBlock(root, 0.32, 3.85, 0.34, blueMat, lx - 1.55, 1.92, -10.5, true);
-    addBlock(root, 0.32, 3.85, 0.34, blueMat, lx + 1.55, 1.92, -10.5, true);
-    addBlock(root, 0.72, 0.12, 0.72, chromeMat, lx - 1.55, 0.07, -10.5);
-    addBlock(root, 0.72, 0.12, 0.72, chromeMat, lx + 1.55, 0.07, -10.5);
-    addBlock(root, 3.4, 0.2, 0.28, blueMat, lx, 3.85, -10.5); // Top hydraulic equalizer crossbar
+    addBlock(root, 0.32, 3.85, 0.34, blueMat, lx - 1.55, 1.92, -11.0, true);
+    addBlock(root, 0.32, 3.85, 0.34, blueMat, lx + 1.55, 1.92, -11.0, true);
+    addBlock(root, 0.72, 0.12, 0.72, chromeMat, lx - 1.55, 0.07, -11.0);
+    addBlock(root, 0.72, 0.12, 0.72, chromeMat, lx + 1.55, 0.07, -11.0);
+    addBlock(root, 3.4, 0.2, 0.28, blueMat, lx, 3.85, -11.0); // Top hydraulic equalizer crossbar
 
     const armGroup = new THREE.Group();
-    addBlock(armGroup, 0.26, 0.22, 0.44, stripeMat, lx - 1.38, 0.14, -10.5);
-    addBlock(armGroup, 0.26, 0.22, 0.44, stripeMat, lx + 1.38, 0.14, -10.5);
+    addBlock(armGroup, 0.26, 0.22, 0.44, stripeMat, lx - 1.38, 0.14, -11.0);
+    addBlock(armGroup, 0.26, 0.22, 0.44, stripeMat, lx + 1.38, 0.14, -11.0);
     // Extending support arms & rubber lift pads underneath chassis frame
-    addBlock(armGroup, 2.55, 0.09, 0.16, stripeMat, lx, 0.1, -9.55);
-    addBlock(armGroup, 2.55, 0.09, 0.16, stripeMat, lx, 0.1, -11.45);
+    addBlock(armGroup, 2.55, 0.09, 0.16, stripeMat, lx, 0.1, -10.05);
+    addBlock(armGroup, 2.55, 0.09, 0.16, stripeMat, lx, 0.1, -11.95);
     root.add(armGroup);
-    workshopLiftArms.push({ bayX: lx, bayZ: -10.5, group: armGroup });
+    workshopLiftArms.push({ bayX: lx, bayZ: -11.0, group: armGroup });
   }
   addBlock(root, 2.4, 1.25, 0.9, redMat, -18.5, 0.62, -14.2, true); // tool chest
   addBlock(root, 2.1, 0.1, 0.08, chromeMat, -18.5, 0.92, -13.72);
@@ -585,7 +601,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
 
   // === ZONE 1C: MOBIL DEREK (3D FLATBED TOW TRUCK ON SERVICE PAD, VISIBLE WHEN PURCHASED) ===
   const towTruckGroup = new THREE.Group();
-  towTruckGroup.position.set(1.0, 0, -7.2);
+  towTruckGroup.position.set(1.6, 0, -12.2);
   addBlock(towTruckGroup, 2.1, 0.26, 5.4, darkTrimMat, 0, 0.55, 0); // Chassis
   addBlock(towTruckGroup, 2.12, 1.2, 1.55, stripeMat, 0, 1.25, 1.75); // Yellow-amber cab
   addBlock(towTruckGroup, 1.85, 0.58, 0.08, glassMat, 0, 1.48, 2.52); // Windshield
@@ -617,7 +633,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
       new THREE.CylinderGeometry(0.38, 0.38, 0.24, 14),
       darkTrimMat,
     );
-    tire.position.set(-20.9, 0.14 + t * 0.24, -7.2);
+    tire.position.set(-20.9, 0.14 + t * 0.24, -10.0);
     root.add(tire);
   }
   // Office desk with PC monitor
@@ -1369,7 +1385,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     return { canvas, tex };
   };
 
-  addSign('BENGKEL RESTORASI', '#0f172a', '#f59e0b', -12.5, 5.7, -0.7, 0, 6.2, 1.35);
+  addSign('BENGKEL RESTORASI', '#0f172a', '#f59e0b', -12.5, 5.7, -6.3, 0, 6.2, 1.35);
   const showroomSignObj = addSign(
     'SHOWROOM OTOMOTIF',
     '#0f172a',
@@ -1457,6 +1473,8 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     staticColliders,
     worldBounds: WORLD_BOUNDS,
     workshopSpots: WORKSHOP_PARKING_SPOTS,
+    workshopLiftSpots: WORKSHOP_LIFT_SPOTS,
+    workshopTerraceSpots: WORKSHOP_TERRACE_SPOTS,
     showroomSpots: SHOWROOM_PARKING_SPOTS,
     motoDealerSpots: MOTO_DEALER_SPOTS,
     truckDealerSpots: TRUCK_DEALER_SPOTS,

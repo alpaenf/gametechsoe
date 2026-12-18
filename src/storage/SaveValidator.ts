@@ -72,6 +72,10 @@ function normalizeVehicle(raw: unknown): Vehicle | null {
     cond,
     inspectedComponents,
     location,
+    workshopZone:
+      raw.workshopZone === 'bay' || raw.workshopZone === 'terrace'
+        ? raw.workshopZone
+        : undefined,
     purchasePrice: Math.max(0, Number(raw.purchasePrice) || 0),
     invested: Math.max(0, Number(raw.invested) || 0),
     askingPrice: Math.max(0, Number(raw.askingPrice) || 0),

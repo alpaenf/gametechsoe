@@ -12,6 +12,7 @@ import {
   calcMarketValue,
   calcOverallCondition,
 } from '@/economy/ValuationService';
+import { WORKSHOP_INDOOR_LIFT_CAP } from '@/workshop/WorkshopService';
 import { formatIDR, getConditionTier, clamp } from '@/utils/format';
 
 export interface WorkshopViewState {
@@ -106,6 +107,14 @@ export function renderWorkshopView(
   const prevFinishLabel = vehicle.finish === 'matte' ? 'Matte' : 'Glossy';
 
   const prevScroll = stage.querySelector<HTMLElement>('.panel-scroll')?.scrollTop ?? 0;
+  const bayVehicles = session.workshop.getIndoorBayVehicles();
+  const terraceVehicles = session.workshop.getTerraceQueueVehicles();
+  const isWorkshopUnit = vehicle.location === 'workshop';
+  const isInBay = isWorkshopUnit && vehicle.workshopZone === 'bay';
+  const bayFullForThis =
+    isWorkshopUnit && !isInBay && bayVehicles.length >= WORKSHOP_INDOOR_LIFT_CAP;
+  const queueIndex = terraceVehicles.findIndex((t) => t.id === vehicle.id);
+
   const hasMechanic = session.staff.hasStaff('staff_mechanic');
   const mechPriority = hasMechanic
     ? session.staffAdvisor.getFoundationalPriorityComponent(vehicle)
@@ -120,7 +129,7 @@ export function renderWorkshopView(
       <div class="panel-head">
         <div>
           <div class="panel-heading">${vehicle.name}</div>
-          <div class="panel-sub">${vehicle.label} · ${vehicle.year} · ${vehicle.location === 'showroom' ? 'Di Showroom' : 'Di Bengkel'}${vehicle.isJunkyard ? ' · Unit Rongsok' : ''}</div>
+          <div class="panel-sub">${vehicle.label} · ${vehicle.year} · ${vehicle.location === 'showroom' ? 'Di Showroom' : isInBay ? 'Di Lift Dalam Bengkel' : `Antrean Teras #${Math.max(1, queueIndex + 1)}`}${vehicle.isJunkyard ? ' · Unit Rongsok' : ''}</div>
         </div>
         <span class="pill-tag text-${getConditionTier(overall)}">${overall}%</span>
       </div>
@@ -137,6 +146,44 @@ export function renderWorkshopView(
           </div>
         </div>
 
+        ${
+          isWorkshopUnit
+            ? `
+          <div class="kpi-tile" style="padding:9px 11px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+              <strong style="font-size:12px;">Antrean Servis Bengkel</strong>
+              <span class="pill-tag ${bayVehicles.length >= WORKSHOP_INDOOR_LIFT_CAP ? 'text-mid' : 'text-high'}">Lift Dalam ${bayVehicles.length}/${WORKSHOP_INDOOR_LIFT_CAP}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px;">
+              ${bayVehicles
+                .map(
+                  (bv, bIdx) => `
+                <button type="button" class="btn ${bv.id === vehicle.id ? 'btn-primary' : ''}" data-ws-pick="${bv.id}" style="min-height:28px;padding:3px 8px;font-size:10.5px;">
+                  Lift ${bIdx + 1}: ${bv.name}
+                </button>
+              `,
+                )
+                .join('')}
+              ${terraceVehicles
+                .map(
+                  (tv, tIdx) => `
+                <button type="button" class="btn ${tv.id === vehicle.id ? 'btn-primary' : ''}" data-ws-pick="${tv.id}" style="min-height:28px;padding:3px 8px;font-size:10.5px;">
+                  Teras #${tIdx + 1}: ${tv.name}
+                </button>
+              `,
+                )
+                .join('')}
+            </div>
+            ${
+              isInBay
+                ? `<button type="button" class="btn btn-block" id="ws-zone-terrace" style="min-height:32px;font-size:11px;">Keluarkan Unit ke Teras Terbuka</button>`
+                : `<button type="button" class="btn btn-emerald btn-block" id="ws-zone-bay" style="min-height:32px;font-size:11px;" ${bayFullForThis ? 'disabled' : ''}>${bayFullForThis ? `Bay Dalam Penuh (${bayVehicles.length}/${WORKSHOP_INDOOR_LIFT_CAP}) — Keluarkan 1 Unit Dulu` : 'Masukkan Unit ke Lift Servis Dalam'}</button>`
+            }
+          </div>
+        `
+            : ''
+        }
+
         <div class="panel-sub" style="margin-bottom:8px;">Pilih komponen di bawah untuk perbaikan atau pengecatan:</div>
 
         ${
@@ -151,8 +198,8 @@ export function renderWorkshopView(
               "Untuk unit ini, bereskan dulu <strong>${mechQuote.label}</strong> (${mechPriority.currentVal}%) — estimasi <strong>${formatIDR(mechQuote.totalCost)}</strong>."
             </div>
             <div style="display:flex;gap:6px;margin-top:7px;">
-              <button type="button" class="btn btn-emerald" id="ws-mech-yes" style="flex:1;min-height:34px;font-size:11.5px;" ${!mechCanAfford || viewState.isRepairing ? 'disabled' : ''}>
-                ${mechCanAfford ? `Ya, Ikuti Saran (${formatIDR(mechQuote.totalCost)})` : 'Saldo Kurang'}
+              <button type="button" class="btn btn-emerald" id="ws-mech-yes" style="flex:1;min-height:34px;font-size:11.5px;" ${!mechCanAfford || viewState.isRepairing || bayFullForThis ? 'disabled' : ''}>
+                ${bayFullForThis ? 'Bay Dalam Penuh' : mechCanAfford ? `Ya, Ikuti Saran (${formatIDR(mechQuote.totalCost)})` : 'Saldo Kurang'}
               </button>
               <button type="button" class="btn" id="ws-mech-no" style="min-height:34px;font-size:11.5px;">
                 Tidak, Pilih Manual
@@ -262,14 +309,14 @@ export function renderWorkshopView(
             <div class="bar-track"><div class="bar-fill high" id="repair-progress-fill" style="width:0%;transition:width 0.55s linear;"></div></div>
           </div>
 
-          <button type="button" class="btn btn-primary btn-block" id="ws-do-repair" ${!canAfford || alreadyMax || viewState.isRepairing ? 'disabled' : ''}>
-            ${alreadyMax ? 'Kondisi Sudah 100%' : `${validComp === 'paint' ? 'Terapkan Cat' : 'Perbaiki Sekarang'} (${formatIDR(quote.totalCost)})`}
+          <button type="button" class="btn btn-primary btn-block" id="ws-do-repair" ${!canAfford || alreadyMax || viewState.isRepairing || bayFullForThis ? 'disabled' : ''}>
+            ${bayFullForThis ? `Menunggu Antrean Bay (${bayVehicles.length}/${WORKSHOP_INDOOR_LIFT_CAP})` : alreadyMax ? 'Kondisi Sudah 100%' : `${validComp === 'paint' ? 'Terapkan Cat' : 'Perbaiki Sekarang'} (${formatIDR(quote.totalCost)})`}
           </button>
 
           ${
             validComp === 'engine' && vehicle.cond.engine < 100
               ? `
-            <button type="button" class="btn btn-block" id="ws-battery-btn" ${batteryStock <= 0 || viewState.isRepairing ? 'disabled' : ''}>
+            <button type="button" class="btn btn-block" id="ws-battery-btn" ${batteryStock <= 0 || viewState.isRepairing || bayFullForThis ? 'disabled' : ''}>
               Pasang Aki Stok (+22% Mesin · Stok: ${batteryStock})
             </button>
           `
@@ -290,6 +337,29 @@ export function renderWorkshopView(
   if (scrollEl && prevScroll > 0) {
     scrollEl.scrollTop = prevScroll;
   }
+
+  stage.querySelectorAll<HTMLButtonElement>('[data-ws-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.wsPick;
+      if (!id) return;
+      sfx.play('click');
+      viewState.selectedVehicleId = id;
+      viewState.lastResultNote = undefined;
+      callbacks.onRepairDone();
+    });
+  });
+
+  stage.querySelector('#ws-zone-bay')?.addEventListener('click', () => {
+    const ok = session.workshop.moveVehicleWorkshopZone(vehicle.id, 'bay');
+    sfx.play(ok ? 'repair' : 'error');
+    callbacks.onRepairDone();
+  });
+
+  stage.querySelector('#ws-zone-terrace')?.addEventListener('click', () => {
+    const ok = session.workshop.moveVehicleWorkshopZone(vehicle.id, 'terrace');
+    sfx.play(ok ? 'click' : 'error');
+    callbacks.onRepairDone();
+  });
 
   stage.querySelectorAll<HTMLButtonElement>('[data-comp]').forEach((btn) => {
     btn.addEventListener('click', () => {

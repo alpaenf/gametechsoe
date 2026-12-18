@@ -87,6 +87,7 @@ export class InventoryService {
         const v = draft.vehicles.find((x) => x.id === vehicleId);
         if (!v) return;
         v.location = 'showroom';
+        v.workshopZone = undefined;
         v.listed = true;
         v.askingPrice =
           Math.round((calcMarketValue(v) * 1.1) / 500_000) * 500_000;
@@ -103,6 +104,7 @@ export class InventoryService {
       const v = draft.vehicles.find((x) => x.id === vehicleId);
       if (!v) return;
       v.location = 'workshop';
+      v.workshopZone = 'terrace';
       v.listed = false;
       draft.offers = draft.offers.filter((o) => o.vehicleId !== v.id);
     }, 'inventory:to_workshop');

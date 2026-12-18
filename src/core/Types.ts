@@ -60,6 +60,8 @@ export interface MarketNegotiationState {
   lastReply?: string;
 }
 
+export type VehicleWorkshopZone = 'bay' | 'terrace';
+
 export interface Vehicle {
   id: string;
   type: VehicleType;
@@ -75,6 +77,7 @@ export interface Vehicle {
   cond: VehicleConditions;
   inspectedComponents: ComponentKey[];
   location: VehicleLocation;
+  workshopZone?: VehicleWorkshopZone;
   purchasePrice: number;
   invested: number;
   askingPrice: number;
