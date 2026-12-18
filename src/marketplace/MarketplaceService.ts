@@ -71,28 +71,29 @@ export class MarketplaceService {
     const unlocked = this.progression.getUnlockedCategories();
     const listings: Vehicle[] = [];
 
+    const effectiveLevel = this.progression.getEffectiveCatalogLevel();
     if (unlocked.includes('car')) {
       listings.push(
-        generateMarketVehicle(state.reputation, state.businessLevel, 'car'),
-        generateMarketVehicle(state.reputation, state.businessLevel, 'car'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'car'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'car'),
       );
     }
     if (unlocked.includes('moto')) {
       listings.push(
-        generateMarketVehicle(state.reputation, state.businessLevel, 'moto'),
-        generateMarketVehicle(state.reputation, state.businessLevel, 'moto'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'moto'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'moto'),
       );
     }
     if (unlocked.includes('bus')) {
       listings.push(
-        generateMarketVehicle(state.reputation, state.businessLevel, 'bus'),
-        generateMarketVehicle(state.reputation, state.businessLevel, 'bus'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'bus'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'bus'),
       );
     }
     if (unlocked.includes('truck')) {
       listings.push(
-        generateMarketVehicle(state.reputation, state.businessLevel, 'truck'),
-        generateMarketVehicle(state.reputation, state.businessLevel, 'truck'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'truck'),
+        generateMarketVehicle(state.reputation, effectiveLevel, 'truck'),
       );
     }
 

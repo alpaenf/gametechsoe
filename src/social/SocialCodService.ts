@@ -70,10 +70,11 @@ export class SocialCodService {
   generateListings(): SocialCodListing[] {
     const state = this.store.getState();
     const cats: VehicleCategory[] = ['car', 'moto', 'car', 'truck'];
+    const effectiveLevel = state.gameMode === 'free' ? 5 : state.businessLevel;
     return cats.map((cat, idx) => {
       const profile = COD_PROFILES[(idx + state.day) % COD_PROFILES.length]!;
       const loc = COD_LOCATIONS[idx % COD_LOCATIONS.length]!;
-      const vehicle = generateMarketVehicle(state.reputation, state.businessLevel, cat);
+      const vehicle = generateMarketVehicle(state.reputation, effectiveLevel, cat);
       const ask = Math.max(
         3_000_000,
         Math.round((vehicle.askingPrice * 0.94) / 500_000) * 500_000,
@@ -253,6 +254,7 @@ export class SocialCodService {
         invested: finalPrice,
       };
       draft.vehicles.push(bought);
+      draft.missionProgress.socialCodCompleted += 1;
       boughtVehicle = bought;
     }, 'social:cod_purchased');
 

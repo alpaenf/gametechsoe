@@ -11,7 +11,10 @@ describe('Full Business Loop Integration (Parts -> Workshop -> 6-Slot Showroom -
     expect(session.spareparts.getToolDiscount()).toBe(0.15);
     expect(session.spareparts.buySparepart('paint_can', 2)).toBe(true);
 
-    const listing = session.store.getState().marketListings[0]!;
+    const listing = session.store
+      .getState()
+      .marketListings.slice()
+      .sort((a, b) => a.askingPrice - b.askingPrice)[0]!;
     const bought = session.marketplace.buyVehicle(listing.id);
     expect(bought).not.toBeNull();
 

@@ -1,6 +1,7 @@
 import type { EventBus } from '@/core/EventBus';
 import type { GameStore } from '@/core/GameStore';
 import type { BusinessLevelConfig } from '@/data/progression.config';
+import type { BusinessLevelId } from '@/core/Types';
 import { BUSINESS_LEVELS, BUSINESS_UPGRADES } from '@/data/progression.config';
 import type { EconomyService } from '@/economy/EconomyService';
 
@@ -18,13 +19,25 @@ export class ProgressionService {
     this.bus = bus;
   }
 
+  isFreeMode(): boolean {
+    return this.store.getState().gameMode === 'free';
+  }
+
+  getEffectiveCatalogLevel(): BusinessLevelId {
+    return this.isFreeMode() ? 5 : this.store.getState().businessLevel;
+  }
+
   getCurrentLevelConfig(): BusinessLevelConfig {
+    if (this.isFreeMode()) {
+      return BUSINESS_LEVELS[BUSINESS_LEVELS.length - 1]!;
+    }
     const level = this.store.getState().businessLevel;
     const found = BUSINESS_LEVELS.find((l) => l.level === level);
     return found ?? BUSINESS_LEVELS[0]!;
   }
 
   getNextLevelConfig(): BusinessLevelConfig | null {
+    if (this.isFreeMode()) return null;
     const level = this.store.getState().businessLevel;
     return BUSINESS_LEVELS.find((l) => l.level === level + 1) ?? null;
   }
@@ -34,6 +47,7 @@ export class ProgressionService {
   }
 
   evaluateLevelUp(): BusinessLevelConfig | null {
+    if (this.isFreeMode()) return null;
     const state = this.store.getState();
     let targetConfig: BusinessLevelConfig | null = null;
 
@@ -69,7 +83,7 @@ export class ProgressionService {
     const state = this.store.getState();
     if (state.upgrades.includes(upgradeId)) return false;
 
-    if (upg.requiredLevel && state.businessLevel < upg.requiredLevel) {
+    if (!this.isFreeMode() && upg.requiredLevel && state.businessLevel < upg.requiredLevel) {
       this.bus.emit('toast:show', {
         message: `Ekspansi ${upg.name} baru terbuka di Bisnis Level ${upg.requiredLevel}.`,
         level: 'error',

@@ -25,7 +25,10 @@ import type {
   InteractionTarget,
   WorldSceneManager,
 } from '@/scenes/WorldSceneManager';
-import { DEFAULT_SAVE_SLOT } from '@/storage/IndexedDbStorage';
+import {
+  DEFAULT_SAVE_SLOT,
+  getAutoSaveSlotForMode,
+} from '@/storage/IndexedDbStorage';
 import type {
   GameStorageRepository,
   PreferencesRepository,
@@ -344,9 +347,10 @@ export class UIManager {
 
   async flushAutoSave(): Promise<void> {
     try {
+      const state = this.session.store.getState();
       await this.storage.saveGame(
-        this.session.store.getState(),
-        DEFAULT_SAVE_SLOT,
+        state,
+        getAutoSaveSlotForMode(state.gameMode),
       );
     } catch {
       // Ignore transient storage write failures
@@ -440,13 +444,18 @@ export class UIManager {
     }
 
     const saves = await this.storage.listSaves();
-    const autoMeta = saves.find((s) => s.slotId === DEFAULT_SAVE_SLOT) ?? null;
+    const autoSaves = saves.filter(
+      (s) => s.slotId === DEFAULT_SAVE_SLOT || s.slotId === 'autosave_free',
+    );
+    autoSaves.sort((a, b) => b.updatedAt - a.updatedAt);
+    const autoMeta = autoSaves[0] ?? null;
 
     renderMainMenu(this.uiRoot, this.sfx, {
       savedMeta: autoMeta,
       onContinue: async () => {
         try {
-          const saved = await this.storage.loadSave(DEFAULT_SAVE_SLOT);
+          const targetSlot = autoMeta?.slotId ?? DEFAULT_SAVE_SLOT;
+          const saved = await this.storage.loadSave(targetSlot);
           if (saved) {
             this.session.store.replaceState(saved, 'storage:continue');
             this.session.marketplace.ensureListingsPopulated();

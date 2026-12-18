@@ -49,8 +49,8 @@ const BRANCH_SPECS: readonly BranchPreviewSpec[] = [
     id: 'truck',
     tabLabel: 'Truk',
     heading: 'Dealer Truk Niaga',
-    desc: 'Unit angkut ringan hingga truk kargo berat. Buka halaman khusus Truk Niaga pada Level 3 untuk menaikkan minat pembeli niaga.',
-    unlockNote: 'Cabang terbuka di Bisnis Lv.3 (Rp 45 Jt)',
+    desc: 'Unit angkut ringan hingga truk kargo berat. Cabang khusus Truk Niaga kini dapat dibangun langsung sejak Bisnis Lv.1.',
+    unlockNote: 'Cabang terbuka sejak Bisnis Lv.1 (Rp 45 Jt)',
     displayNote: '3 bay kargo berat + bonus negosiasi',
   },
   {

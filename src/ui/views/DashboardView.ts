@@ -13,6 +13,7 @@ export function renderDashboardView(
   onNavigate: (view: AppView) => void,
 ): void {
   const state = session.store.getState();
+  const isFree = state.gameMode === 'free';
   const lvlCfg = session.progression.getCurrentLevelConfig();
   const nextLvl = session.progression.getNextLevelConfig();
   const srCount = session.inventory.getShowroomVehicles().length;
@@ -134,7 +135,7 @@ export function renderDashboardView(
               ${BUSINESS_UPGRADES.map((u) => {
                 const owned = state.upgrades.includes(u.id);
                 const levelLocked = Boolean(
-                  u.requiredLevel && state.businessLevel < u.requiredLevel,
+                  !isFree && u.requiredLevel && state.businessLevel < u.requiredLevel,
                 );
                 const reqLocked = Boolean(u.req && !state.upgrades.includes(u.req));
                 const locked = levelLocked || reqLocked;
@@ -177,7 +178,7 @@ export function renderDashboardView(
               ${STAFF_ROLES.map((s) => {
                 const hired = state.staff.includes(s.id);
                 const progress = session.staff.getProgress(s.id);
-                const levelLocked = state.businessLevel < s.unlockLevel;
+                const levelLocked = !isFree && state.businessLevel < s.unlockLevel;
                 const canHire = state.balance >= s.hireCost;
                 const trainingCost = session.staff.getTrainingCost(s.id);
                 return `

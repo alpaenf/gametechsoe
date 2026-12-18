@@ -157,6 +157,10 @@ export class WorkshopService {
         v.askingPrice,
         Math.round((calcMarketValue(v) * 1.08) / 500_000) * 500_000,
       );
+      draft.missionProgress.repairsCompleted += 1;
+      if (compKey === 'paint') {
+        draft.missionProgress.repaintsCompleted += 1;
+      }
     }, `workshop:repair:${compKey}`);
     this.staff.recordWork(
       compKey === 'paint' || compKey === 'clean'

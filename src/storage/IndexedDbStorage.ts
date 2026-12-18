@@ -1,4 +1,9 @@
-import type { GameState, TransactionRecord } from '@/core/Types';
+import type {
+  GameDifficulty,
+  GameMode,
+  GameState,
+  TransactionRecord,
+} from '@/core/Types';
 import { validateAndMigrateSave } from './SaveValidator';
 import type { GameStorageRepository, SaveSlotMetadata } from './StoragePort';
 
@@ -7,8 +12,13 @@ const DB_VERSION = 1;
 const STORE_SAVES = 'saves';
 const STORE_BACKUPS = 'backups';
 export const DEFAULT_SAVE_SLOT = 'autosave';
+export const FREE_MODE_SAVE_SLOT = 'autosave_free';
 export const MANUAL_SAVE_SLOT = 'manual_1';
 export const LEGACY_LOCALSTORAGE_KEY = 'automotive_empire_save_v1';
+
+export function getAutoSaveSlotForMode(mode: GameMode): string {
+  return mode === 'free' ? FREE_MODE_SAVE_SLOT : DEFAULT_SAVE_SLOT;
+}
 
 interface StoredSaveRecord {
   slotId: string;
@@ -17,6 +27,9 @@ interface StoredSaveRecord {
   balance: number;
   businessLevel: number;
   schemaVersion: number;
+  gameMode?: GameMode;
+  difficulty?: GameDifficulty;
+  showroomName?: string;
   payload: GameState;
 }
 
@@ -121,6 +134,9 @@ export class IndexedDbStorage implements GameStorageRepository {
       balance: validated.balance,
       businessLevel: validated.businessLevel,
       schemaVersion: validated.schemaVersion,
+      gameMode: validated.gameMode,
+      difficulty: validated.difficulty,
+      showroomName: validated.showroomName,
       payload: structuredClone(validated),
     };
 
@@ -165,6 +181,9 @@ export class IndexedDbStorage implements GameStorageRepository {
             balance: r.balance,
             businessLevel: r.businessLevel,
             schemaVersion: r.schemaVersion,
+            gameMode: r.gameMode ?? r.payload?.gameMode ?? 'mission',
+            difficulty: r.difficulty ?? r.payload?.difficulty ?? 'easy',
+            showroomName: r.showroomName ?? r.payload?.showroomName,
           })),
         );
       };

@@ -4,8 +4,10 @@ import type { TransactionType } from '@/core/Types';
 import { formatIDR } from '@/utils/format';
 import { LedgerService } from './LedgerService';
 
+export const MAX_EMERGENCY_LOAN = 30_000_000;
+
 /**
- * Centralized cashflow manager enforcing non-negative balance invariants.
+ * Centralized cashflow manager enforcing non-negative balance invariants and emergency credit.
  */
 export class EconomyService {
   private readonly store: GameStore;
@@ -83,6 +85,50 @@ export class EconomyService {
         balance: this.store.getState().balance,
       });
     }
+    return true;
+  }
+
+  takeEmergencyLoan(rawAmount: number): boolean {
+    const amount = Math.round(rawAmount / 500_000) * 500_000;
+    const state = this.store.getState();
+    const limit = state.difficulty === 'hard' ? 20_000_000 : MAX_EMERGENCY_LOAN;
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    if (state.loanDebt + amount > limit) {
+      this.bus.emit('toast:show', {
+        message: `Batas pinjaman modal darurat maksimal ${formatIDR(limit)}!`,
+        level: 'error',
+      });
+      return false;
+    }
+
+    this.store.update((draft) => {
+      draft.loanDebt += amount;
+    }, 'economy:loan_drawn');
+    this.earn(amount, 'Pinjaman Modal Darurat Bank', 'capital');
+    this.bus.emit('toast:show', {
+      message: `Dana darurat ${formatIDR(amount)} cair ke kas showroom.`,
+      level: 'info',
+    });
+    return true;
+  }
+
+  repayLoan(rawAmount?: number): boolean {
+    const state = this.store.getState();
+    if (state.loanDebt <= 0) return false;
+    const desired = rawAmount !== undefined ? Math.min(rawAmount, state.loanDebt) : state.loanDebt;
+    const amount = Math.max(0, Math.round(desired / 500_000) * 500_000 || state.loanDebt);
+    if (amount <= 0) return false;
+
+    if (!this.spend(amount, 'Pelunasan Pinjaman Bank', 'expense')) {
+      return false;
+    }
+    this.store.update((draft) => {
+      draft.loanDebt = Math.max(0, draft.loanDebt - amount);
+    }, 'economy:loan_repaid');
+    this.bus.emit('toast:show', {
+      message: `Cicilan pinjaman ${formatIDR(amount)} berhasil dibayar!`,
+      level: 'success',
+    });
     return true;
   }
 }

@@ -84,6 +84,18 @@ export interface Vehicle {
 }
 
 export type BusinessLevelId = 1 | 2 | 3 | 4 | 5;
+export type GameMode = 'free' | 'mission';
+export type GameDifficulty = 'easy' | 'hard';
+
+export interface MissionProgress {
+  repairsCompleted: number;
+  repaintsCompleted: number;
+  socialCodCompleted: number;
+  junkyardBought: number;
+  junkyardSold: number;
+  auctionsWon: number;
+  highConditionSold: number;
+}
 export type StaffId =
   | 'staff_mechanic'
   | 'staff_sales'
@@ -228,16 +240,20 @@ export interface JunkyardListing {
 
 export interface GameState {
   schemaVersion: number;
+  gameMode: GameMode;
+  difficulty: GameDifficulty;
   showroomName: string;
   playerProfile: PlayerProfile;
   day: number;
   balance: number;
+  loanDebt: number;
   totalProfit: number;
   totalRevenue: number;
   totalExpenses: number;
   vehiclesSold: number;
   reputation: number;
   businessLevel: BusinessLevelId;
+  missionProgress: MissionProgress;
   vehicles: Vehicle[];
   marketListings: Vehicle[];
   neighborhoodListings: NeighborhoodListing[];

@@ -1,5 +1,9 @@
 import { EventBus } from './EventBus';
-import { createBaseState, GameStore } from './GameStore';
+import {
+  createBaseState,
+  GameStore,
+  type NewGameConfig,
+} from './GameStore';
 import type { GameState } from './Types';
 import { AuctionService } from '@/auction/AuctionService';
 import { EconomyService } from '@/economy/EconomyService';
@@ -111,14 +115,23 @@ export class GameSession {
     this.bus.emit('state:initialized', { state: this.store.getState() });
   }
 
-  startNewGame(showroomName?: string): void {
-    const fresh = createBaseState(showroomName);
+  startNewGame(configOrName?: string | NewGameConfig): void {
+    const fresh = createBaseState(configOrName);
     this.store.replaceState(fresh, 'session:new_game');
     this.marketplace.ensureListingsPopulated();
     this.neighborhood.ensureListingsPopulated();
     this.auction.ensureLotsPopulated();
     this.socialCod.ensureListingsPopulated();
     this.junkyard.ensureLotsPopulated();
+  }
+
+  getDailyOperatingRent(): number {
+    const s = this.store.getState();
+    if (s.gameMode === 'free') return 0;
+    if (s.difficulty === 'easy') {
+      return s.businessLevel >= 3 ? 300_000 : 0;
+    }
+    return s.businessLevel * 500_000;
   }
 
   setShowroomName(name: string): void {
@@ -140,6 +153,20 @@ export class GameSession {
     };
   } {
     this.staff.processWorkDay();
+
+    // Deduct daily showroom/workshop rent & Hard mode unpaid loan interest cleanly
+    const curState = this.store.getState();
+    const dailyRent = this.getDailyOperatingRent();
+    if (dailyRent > 0) {
+      this.economy.spend(dailyRent, `Sewa & Utilitas Harian (Lv.${curState.businessLevel})`, 'expense');
+    }
+    if (curState.gameMode === 'mission' && curState.difficulty === 'hard' && curState.loanDebt > 0) {
+      const interest = Math.max(50_000, Math.round((curState.loanDebt * 0.05) / 50_000) * 50_000);
+      this.store.update((draft) => {
+        draft.loanDebt += interest;
+      }, 'economy:loan_interest');
+    }
+
     const prevState = this.store.getState();
     const prevStat = prevState.dailyStats.find((d) => d.day === prevState.day) ?? {
       day: prevState.day,

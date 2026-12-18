@@ -55,7 +55,7 @@ export class NeighborhoodService {
       const cat = unlocked[houseIndex % unlocked.length] ?? 'car';
       const vehicle = generateMarketVehicle(
         state.reputation,
-        state.businessLevel,
+        this.progression.getEffectiveCatalogLevel(),
         cat,
       );
       const fair = calcMarketValue(vehicle);

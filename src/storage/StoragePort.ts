@@ -1,4 +1,10 @@
-import type { GameSettings, GameState, TransactionRecord } from '@/core/Types';
+import type {
+  GameDifficulty,
+  GameMode,
+  GameSettings,
+  GameState,
+  TransactionRecord,
+} from '@/core/Types';
 
 export interface SaveSlotMetadata {
   slotId: string;
@@ -7,6 +13,9 @@ export interface SaveSlotMetadata {
   balance: number;
   businessLevel: number;
   schemaVersion: number;
+  gameMode?: GameMode;
+  difficulty?: GameDifficulty;
+  showroomName?: string;
 }
 
 /**

@@ -140,6 +140,8 @@ export class NegotiationService {
       draft.reputation = clamp(+(draft.reputation + repDelta).toFixed(2), 1.0, 5.0);
       draft.vehicles = draft.vehicles.filter((v) => v.id !== vehicle.id);
       draft.offers = draft.offers.filter((o) => o.vehicleId !== vehicle.id);
+      if (vehicle.isJunkyard) draft.missionProgress.junkyardSold += 1;
+      if (overall >= 85) draft.missionProgress.highConditionSold += 1;
     }, 'negotiation:sale_settled');
 
     this.economy.earn(

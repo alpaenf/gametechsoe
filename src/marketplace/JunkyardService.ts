@@ -43,8 +43,9 @@ export class JunkyardService {
     const cats: VehicleCategory[] = ['car', 'car', 'moto', 'truck'];
     const out: JunkyardListing[] = [];
 
+    const effectiveLevel = state.gameMode === 'free' ? 5 : state.businessLevel;
     for (let i = 0; i < 4; i++) {
-      const v = generateMarketVehicle(1.0, state.businessLevel, cats[i]!);
+      const v = generateMarketVehicle(1.0, effectiveLevel, cats[i]!);
       v.year = randInt(2005, 2016);
       v.mileage = randInt(195, 360) * 1000;
       v.isJunkyard = true;
@@ -133,6 +134,7 @@ export class JunkyardService {
       draft.junkyardListings = (draft.junkyardListings ?? []).filter(
         (j) => j.id !== listingId,
       );
+      draft.missionProgress.junkyardBought += 1;
       draft.vehicles.push(bought);
     }, 'junkyard:bought');
 

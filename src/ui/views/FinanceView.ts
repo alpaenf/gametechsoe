@@ -65,13 +65,17 @@ export function renderFinanceView(
         </div>
 
         <div class="group-heading">
-          <span>Payroll Karyawan</span>
-          <span class="panel-sub">Gaji dibebankan saat menutup hari</span>
+          <span>Operasional, Kredit &amp; Payroll Harian</span>
+          <span class="panel-sub">Dibebankan otomatis saat menutup hari</span>
         </div>
         <div class="ledger-list" style="margin-bottom:18px;">
           <div class="ledger-item">
             <span>Estimasi gaji tim per hari</span>
             <strong>${formatIDR(session.staff.getDailyPayroll())}</strong>
+          </div>
+          <div class="ledger-item">
+            <span>Sewa showroom &amp; utilitas per hari</span>
+            <strong>${formatIDR(session.getDailyOperatingRent())}</strong>
           </div>
           <div class="ledger-item">
             <span>Total gaji yang sudah dibayar</span>
@@ -80,6 +84,14 @@ export function renderFinanceView(
           <div class="ledger-item">
             <span>Payroll terakhir</span>
             <strong>${latestPayrollDay === null ? 'Belum ada' : `Hari ${latestPayrollDay}`}</strong>
+          </div>
+          <div class="ledger-item">
+            <span>Pinjaman Modal Darurat (${state.difficulty === 'hard' ? 'Bunga 5%/hari' : 'Tanpa Bunga'})</span>
+            <strong class="${state.loanDebt > 0 ? 'text-low' : 'text-high'}">${formatIDR(state.loanDebt)}</strong>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding:8px 0;">
+            <button type="button" class="btn btn-info" id="fin-loan-draw">Ambil Kredit Rp10 Jt</button>
+            ${state.loanDebt > 0 ? `<button type="button" class="btn btn-emerald" id="fin-loan-pay" ${state.balance < state.loanDebt ? 'disabled' : ''}>Lunasi Pinjaman</button>` : ''}
           </div>
         </div>
 
@@ -134,6 +146,17 @@ export function renderFinanceView(
     btn.addEventListener('click', () => {
       onChangeFilter(btn.dataset.txFilter as 'all' | TransactionType);
     });
+  });
+
+  stage.querySelector('#fin-loan-draw')?.addEventListener('click', () => {
+    if (session.economy.takeEmergencyLoan(10_000_000)) {
+      renderFinanceView(stage, session, activeFilter, onChangeFilter);
+    }
+  });
+  stage.querySelector('#fin-loan-pay')?.addEventListener('click', () => {
+    if (session.economy.repayLoan()) {
+      renderFinanceView(stage, session, activeFilter, onChangeFilter);
+    }
   });
 
   drawDailyBalanceChart(

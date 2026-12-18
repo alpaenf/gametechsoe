@@ -226,6 +226,8 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    gameMode: raw.gameMode === 'free' ? 'free' : 'mission',
+    difficulty: raw.difficulty === 'hard' ? 'hard' : 'easy',
     showroomName:
       typeof raw.showroomName === 'string' && raw.showroomName.trim().length > 0
         ? raw.showroomName.trim().slice(0, 28)
@@ -247,12 +249,26 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
     })(),
     day: Math.floor(day),
     balance,
+    loanDebt: Math.max(0, Number(raw.loanDebt) || 0),
     totalProfit: Number(raw.totalProfit) || 0,
     totalRevenue: Math.max(0, Number(raw.totalRevenue) || 0),
     totalExpenses: Math.max(0, Number(raw.totalExpenses) || 0),
     vehiclesSold: Math.max(0, Math.floor(Number(raw.vehiclesSold) || 0)),
     reputation: clamp(Number(raw.reputation) || 1.5, 1.0, 5.0),
     businessLevel: inferredLevel,
+    missionProgress: (() => {
+      const mp = isRecord(raw.missionProgress) ? raw.missionProgress : {};
+      const n = (k: string) => Math.max(0, Math.floor(Number(mp[k]) || 0));
+      return {
+        repairsCompleted: n('repairsCompleted'),
+        repaintsCompleted: n('repaintsCompleted'),
+        socialCodCompleted: n('socialCodCompleted'),
+        junkyardBought: n('junkyardBought'),
+        junkyardSold: n('junkyardSold'),
+        auctionsWon: n('auctionsWon'),
+        highConditionSold: n('highConditionSold'),
+      };
+    })(),
     vehicles,
     marketListings,
     neighborhoodListings: Array.isArray(raw.neighborhoodListings)

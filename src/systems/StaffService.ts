@@ -182,7 +182,8 @@ export class StaffService {
     if (!profile) return false;
 
     const state = this.store.getState();
-    if (state.staff.includes(staffId) || state.businessLevel < profile.unlockLevel) {
+    const isFree = state.gameMode === 'free';
+    if (state.staff.includes(staffId) || (!isFree && state.businessLevel < profile.unlockLevel)) {
       return false;
     }
     if (

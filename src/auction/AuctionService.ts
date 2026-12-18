@@ -77,9 +77,10 @@ export class AuctionService {
 
     for (let i = 0; i < 2; i++) {
       const cat = unlocked[i % unlocked.length] ?? 'car';
+      const effectiveLevel = this.progression.getEffectiveCatalogLevel();
       const vehicle = generateMarketVehicle(
         state.reputation,
-        state.businessLevel,
+        effectiveLevel,
         cat,
       );
 
@@ -87,7 +88,7 @@ export class AuctionService {
       const highTier = VEHICLE_TEMPLATES.filter(
         (t) =>
           t.category === cat &&
-          t.unlockLevel <= state.businessLevel &&
+          t.unlockLevel <= effectiveLevel &&
           (t.type === 'suv' ||
             t.type === 'sedan' ||
             t.type === 'sports_car' ||
@@ -260,6 +261,7 @@ export class AuctionService {
       v.purchasePrice = target.currentBid;
       v.invested = target.currentBid;
       v.askingPrice = calcMarketValue(v);
+      draft.missionProgress.auctionsWon += 1;
       draft.vehicles.push(v);
       wonVehicle = v;
     }, 'auction:won');
