@@ -37,7 +37,9 @@ export type IconName =
   | 'gavel'
   | 'fuel'
   | 'tree'
-  | 'building';
+  | 'building'
+  | 'chevronUp'
+  | 'chevronDown';
 
 const ICON_PATHS: Record<IconName, string> = {
   dashboard:
@@ -118,6 +120,10 @@ const ICON_PATHS: Record<IconName, string> = {
     '<path d="M12 22v-5"/><path d="M12 3l-5 7h3l-4 7h12l-4-7h3z"/>',
   building:
     '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1M10 21v-3h4v3"/>',
+  chevronUp:
+    '<polyline points="18 15 12 9 6 15"/>',
+  chevronDown:
+    '<polyline points="6 9 12 15 18 9"/>',
 };
 
 export function renderIcon(name: IconName, size = 16): string {

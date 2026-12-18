@@ -89,6 +89,49 @@
   flex-shrink: 0;
 }
 
+#top-hud .hud-reopen-pill {
+  display: none;
+  pointer-events: auto;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(11, 15, 25, 0.88);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.45);
+}
+
+#top-hud.is-collapsed {
+  background: transparent;
+  border-bottom-color: transparent;
+  justify-content: flex-end;
+  pointer-events: none;
+  padding-top: max(6px, var(--safe-top));
+}
+
+#top-hud.is-collapsed .hud-group {
+  display: none;
+}
+
+#top-hud.is-collapsed .hud-reopen-pill {
+  display: inline-flex;
+}
+
+#ui-root.hud-collapsed .minimap-wrapper {
+  top: max(10px, var(--safe-top));
+}
+
+#ui-root.hud-collapsed .testdrive-banner {
+  top: max(12px, var(--safe-top));
+}
+
 .hud-group {
   display: flex;
   align-items: center;

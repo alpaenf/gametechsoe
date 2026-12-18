@@ -27,6 +27,7 @@ export class TopHud {
   private readonly callbacks: TopHudCallbacks;
   private activeView: AppView = 'explore';
   private phoneOpen = false;
+  private collapsed = false;
   private lastTimeSnap: DayTimeSnapshot = {
     hour: 8,
     formattedTime: '08:00',
@@ -53,7 +54,6 @@ export class TopHud {
         </button>
         <span class="hud-stat money" id="hud-balance"></span>
         <span class="hud-stat rep" id="hud-rep"></span>
-        <span class="hud-stat day" id="hud-day"></span>
       </div>
       <div class="hud-group">
         <button type="button" class="btn btn-phone" id="hud-phone-btn" aria-label="Buka Smartphone Pemilik">
@@ -69,8 +69,13 @@ export class TopHud {
         }
         <button type="button" class="btn" id="hud-sound-btn" aria-label="Suara">${renderIcon('soundOn', 16)}</button>
         <button type="button" class="btn" id="hud-settings-btn" aria-label="Pengaturan">${renderIcon('settings', 16)}</button>
-
+        <button type="button" class="btn" id="hud-collapse-btn" aria-label="Tutup Bilah Atas" title="Tutup Bilah Atas">${renderIcon('chevronUp', 16)}</button>
       </div>
+      <button type="button" class="hud-reopen-pill" id="hud-reopen-btn" aria-label="Buka Bilah Atas" title="Buka Menu Atas">
+        ${renderIcon('chevronDown', 14)}
+        <span>Menu</span>
+        <span class="nav-count" id="hud-reopen-badge" style="display:none;">0</span>
+      </button>
     `;
 
     this.el.querySelector('#hud-profile-btn')?.addEventListener('click', () => {
@@ -108,6 +113,16 @@ export class TopHud {
       this.callbacks.onOpenSettings();
     });
 
+    this.el.querySelector('#hud-collapse-btn')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.setCollapsed(true);
+    });
+
+    this.el.querySelector('#hud-reopen-btn')?.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.setCollapsed(false);
+    });
+
     const fsBtn = this.el.querySelector<HTMLButtonElement>('#hud-fullscreen-btn');
     if (fsBtn) {
       fsBtn.addEventListener('click', () => {
@@ -135,6 +150,16 @@ export class TopHud {
     fsBtn.innerHTML = renderIcon(active ? 'minimize' : 'maximize', 16);
   }
 
+  setCollapsed(collapsed: boolean): void {
+    this.collapsed = collapsed;
+    this.el.classList.toggle('is-collapsed', collapsed);
+    this.el.parentElement?.classList.toggle('hud-collapsed', collapsed);
+  }
+
+  isCollapsed(): boolean {
+    return this.collapsed;
+  }
+
   getElement(): HTMLElement {
     return this.el;
   }
@@ -150,11 +175,6 @@ export class TopHud {
 
   updateTime(snap: DayTimeSnapshot): void {
     this.lastTimeSnap = snap;
-    const dayEl = this.el.querySelector('#hud-day');
-    if (dayEl) {
-      const dayNum = this.session.store.getState().day;
-      dayEl.innerHTML = `${renderIcon(snap.isNight ? 'moon' : 'sun', 13)}<span style="margin-left:5px;">H${dayNum} · ${snap.formattedTime} (${snap.phase})</span>`;
-    }
   }
 
   refresh(): void {
@@ -194,6 +214,11 @@ export class TopHud {
     if (phoneBadge) {
       phoneBadge.style.display = totalNotices > 0 ? 'inline-block' : 'none';
       phoneBadge.textContent = String(totalNotices);
+    }
+    const reopenBadge = this.el.querySelector<HTMLElement>('#hud-reopen-badge');
+    if (reopenBadge) {
+      reopenBadge.style.display = totalNotices > 0 ? 'inline-block' : 'none';
+      reopenBadge.textContent = String(totalNotices);
     }
 
     this.setActiveState(this.activeView, this.phoneOpen);
