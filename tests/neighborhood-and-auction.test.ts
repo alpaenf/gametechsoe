@@ -10,7 +10,12 @@ describe('Residential Neighborhood & Seized-Asset Auction Systems', () => {
 
     expect(state.neighborhoodListings.length).toBe(3);
     const listing = state.neighborhoodListings[0]!;
-    const initialBal = state.balance;
+    if (state.balance < listing.minAcceptable + 10_000_000) {
+      session.store.updateSilent((draft) => {
+        draft.balance = listing.minAcceptable + 10_000_000;
+      });
+    }
+    const initialBal = session.store.getState().balance;
 
     // Reject invalid offer <= 0
     expect(session.neighborhood.submitBuyOffer(listing.id, 0).status).toBe(

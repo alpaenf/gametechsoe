@@ -257,12 +257,11 @@ const COMPONENT_LABELS: Record<ComponentKey, string> = {
 export function buildJunkyardTowRoute(
   pickupSpot?: WorldSpot | null,
 ): Array<{ x: number; z: number }> {
-  const sx = pickupSpot?.x ?? -49.5;
-  const sz = pickupSpot?.z ?? 56.5;
+  const sx = pickupSpot?.x ?? -50.0;
   return [
-    { x: sx, z: Math.min(sz - 2, 48.0) },
-    { x: -49.5, z: 45.0 },
-    { x: -49.5, z: 27.5 },
+    { x: Math.max(sx + 5.5, -40.0), z: 57.75 },
+    { x: -35.0, z: 57.75 },
+    { x: -26.5, z: 57.75 },
     { x: -26.5, z: 27.5 },
     { x: -26.5, z: 4.2 },
     { x: -11.1, z: 4.2 },
@@ -692,11 +691,11 @@ export class WorldSceneManager {
 
     const hasDriverStaff = state.staff.includes('staff_driver');
     const manualDrive = !hasDriverStaff;
-    const sx = pickupSpot?.x ?? -49.5;
-    const sz = pickupSpot?.z ?? 56.5;
-    const truckX = sx;
-    const truckZ = sz - 5.2;
-    const truckYaw = Math.PI;
+    const sx = pickupSpot?.x ?? -50.0;
+    const sz = pickupSpot?.z ?? 54.8;
+    const truckX = sx + 5.2;
+    const truckZ = sz;
+    const truckYaw = Math.PI / 2;
 
     const towedMesh = this.meshFactory.create(vehicle, this.quality === 'high');
     towedMesh.position.set(sx, 0.14, sz);
@@ -1690,7 +1689,9 @@ export class WorldSceneManager {
     } else if (zone === 'south_plaza') {
       this.player.position.set(12.5, 0, 34.0);
     } else if (zone === 'junkyard') {
-      this.player.position.set(-49.5, 0, 50.5);
+      this.player.position.set(-31.8, 0, 57.75);
+      this.player.facingYaw = -Math.PI / 2;
+      this.player.rig.root.rotation.y = -Math.PI / 2;
     } else {
       this.player.position.set(-38.0, 0, 2.5);
     }

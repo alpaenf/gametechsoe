@@ -168,10 +168,10 @@ export const COD_MEETUP_SPOTS: readonly WorldSpot[] = [
 ];
 
 export const JUNKYARD_CAR_SPOTS: readonly WorldSpot[] = [
-  { x: -57.5, z: 56.5, ry: 0.25 },
-  { x: -50.0, z: 56.5, ry: -0.15 },
-  { x: -42.5, z: 56.5, ry: 0.2 },
-  { x: -53.0, z: 63.5, ry: Math.PI / 2 },
+  { x: -57.5, z: 54.8, ry: 0.2 },
+  { x: -50.0, z: 54.8, ry: -0.15 },
+  { x: -42.5, z: 54.8, ry: 0.18 },
+  { x: -55.0, z: 65.5, ry: Math.PI / 2 },
 ];
 
 export const PLAYER_HOME_SPOT: WorldSpot = {
@@ -1389,20 +1389,26 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 9.8, 0.1, 0.36, coolLedMat, 8.0, 3.38, 62.3);
   addFramedWindow(root, 3.4, 1.3, 5.5, 1.9, 62.98, false, true);
   addDetailedDoor(root, 10.5, 62.98, -1, true, true);
-  // === ZONE 10B: JUNKYARD / LAPAK MOBIL RONGSOK (South-West Industrial Scrapyard) ===
+  // === ZONE 10B: JUNKYARD / LAPAK MOBIL RONGSOK (South-West Scrapyard with Direct East Gate to West Blvd) ===
   addBlock(root, 29.0, 0.06, 22.0, concreteMat, -49.5, 0.01, 62.5);
   addBlock(root, 0.4, 2.2, 22.0, woodDoorMat, -64.0, 1.1, 62.5, true); // West scrapyard fence
-  addBlock(root, 0.4, 2.2, 22.0, woodDoorMat, -35.0, 1.1, 62.5, true); // East scrapyard fence
-  addBlock(root, 29.0, 2.2, 0.4, woodDoorMat, -49.5, 1.1, 73.2, true); // Back fence
-  // Gate pillars at entrance (z = 52)
-  addBlock(root, 7.5, 2.2, 0.4, woodDoorMat, -60.2, 1.1, 51.8, true);
-  addBlock(root, 7.5, 2.2, 0.4, woodDoorMat, -38.8, 1.1, 51.8, true);
+  addBlock(root, 29.0, 2.2, 0.4, woodDoorMat, -49.5, 1.1, 51.8, true); // North fence (behind Truck Dealer)
+  addBlock(root, 29.0, 2.2, 0.4, woodDoorMat, -49.5, 1.1, 73.2, true); // South back fence
+  // East fence with wide 7.5m Open Road Gate (z = 54.0..61.5) opening directly onto West Blvd!
+  addBlock(root, 0.4, 2.2, 2.4, woodDoorMat, -35.0, 1.1, 52.8, true);
+  addBlock(root, 0.4, 2.2, 11.8, woodDoorMat, -35.0, 1.1, 67.4, true);
+  addBlock(root, 0.48, 4.3, 0.48, stripeMat, -35.0, 2.15, 54.0, true);
+  addBlock(root, 0.48, 4.3, 0.48, stripeMat, -35.0, 2.15, 61.5, true);
+  addBlock(root, 0.6, 0.65, 8.2, wallMat, -35.0, 4.3, 57.75);
+  // Paved direct driveway apron connecting East Gate straight onto West Blvd (x = -26.5)
+  addBlock(root, 12.0, 0.05, 6.8, concreteMat, -32.0, 0.02, 57.75);
+  addBlock(root, 0.14, 0.06, 6.8, stripeMat, -34.8, 0.045, 57.75);
   // Rusty scrap shed & logistics containers at back perimeter
   addBlock(root, 6.5, 2.7, 2.8, woodDoorMat, -59.5, 1.35, 70.5, true);
   addBlock(root, 6.5, 2.7, 2.8, redMat, -40.0, 1.35, 70.5, true);
-  addBlock(root, 4.6, 3.0, 3.4, wallMat, -40.5, 1.5, 65.5, true); // Clerk hut
-  addBlock(root, 5.2, 0.22, 4.0, stripeMat, -40.5, 3.1, 65.2);
-  addDetailedDoor(root, -40.5, 63.75, -1, false, true);
+  addBlock(root, 4.6, 3.0, 3.4, wallMat, -45.5, 1.5, 66.8, true); // Clerk hut clear of East driveway
+  addBlock(root, 5.2, 0.22, 4.0, stripeMat, -45.5, 3.1, 66.5);
+  addDetailedDoor(root, -45.5, 65.05, -1, false, true);
   // Crushed scrap stacks & tire drums
   addBlock(root, 2.4, 1.1, 1.8, darkTrimMat, -61.5, 0.55, 63.0, true);
   addBlock(root, 2.0, 0.9, 1.5, redMat, -61.5, 1.45, 63.0);
@@ -1691,7 +1697,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addSign('GRAND CITY MALL', '#064e3b', '#34d399', 49.0, 8.8, -61.6, 0, 8.6, 1.45);
   addSign('HOTEL OTOMOTIF', '#1e1b4b', '#fbbf24', -74.8, 14.5, -15.0, Math.PI / 2, 7.4, 1.35);
   addSign('APARTEMEN TIMUR', '#0f766e', '#99f6e4', 76.0, 11.2, -14.0, -Math.PI / 2, 7.4, 1.35);
-  addSign('LAPAK MOBIL RONGSOK', '#78350f', '#fbbf24', -49.5, 3.5, 51.8, Math.PI, 6.8, 1.3);
+  addSign('LAPAK MOBIL RONGSOK', '#78350f', '#fbbf24', -34.4, 4.3, 57.75, Math.PI / 2, 6.8, 1.3);
   addSign('RUMAH PEMILIK', '#0f172a', '#38bdf8', 48.0, 4.15, -37.2, 0, 5.4, 1.15);
 
   const motoSignObj = addSign('DEALER MOTOR', '#0f172a', '#3b82f6', -11.0, 5.1, 42.1, Math.PI, 6.8, 1.3, motoDealerBuiltGroup);
@@ -1772,7 +1778,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     spbuClerkSpot: { x: -43.2, z: -39.5, ry: -Math.PI / 2 },
     marketDealerSpot: { x: -1.8, z: 12.1, ry: Math.PI },
     auctioneerSpot: { x: -52.5, z: -7.5, ry: Math.PI / 2 },
-    junkyardClerkSpot: { x: -42.8, z: 62.6, ry: -Math.PI / 2 },
+    junkyardClerkSpot: { x: -45.5, z: 63.8, ry: Math.PI },
     mechanicStaffSpot: { x: -17.2, z: -12.6, ry: 0.4 },
     salesStaffSpot: { x: 7.2, z: -2.4, ry: 0 },
   };

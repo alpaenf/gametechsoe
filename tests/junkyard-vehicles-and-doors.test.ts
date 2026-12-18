@@ -6,6 +6,7 @@ import {
   type VehiclePartsRig,
 } from '@/scenes/VehicleMeshFactory';
 import { generateMarketVehicle } from '@/vehicles/VehicleFactory';
+import { PLAYER_RADIUS, resolveCircleCollisions } from '@/world/PlayerController';
 import { buildCompactDealershipWorld, WORLD_BOUNDS } from '@/world/WorldBuilder';
 
 describe('New Car Types, Multi-Door & Trunk Articulation, and Junkyard Surcharge', () => {
@@ -79,5 +80,15 @@ describe('New Car Types, Multi-Door & Trunk Articulation, and Junkyard Surcharge
     const junkQuote = session.workshop.getRepairQuote(bought, 'engine');
     expect(junkQuote.isJunkyardExtra).toBe(true);
     expect(junkQuote.laborCost).toBeGreaterThan(normalQuote.laborCost);
+
+    // Verify new direct East Road Gate (-35, 57.75 -> West Blvd -26.5, 57.75) is unblocked
+    const passGate = resolveCircleCollisions(
+      -35.0,
+      57.75,
+      PLAYER_RADIUS,
+      world.staticColliders,
+      WORLD_BOUNDS,
+    );
+    expect(Math.hypot(passGate.x - -35.0, passGate.z - 57.75)).toBeLessThan(0.05);
   });
 });

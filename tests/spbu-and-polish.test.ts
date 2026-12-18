@@ -64,6 +64,9 @@ describe('SPBU Quick Service & Map Anchors Polish', () => {
     expect(session.workshop.refuelVehicle(bought.id)).toBe(false);
 
     // Mobil Derek fuel refilling
+    session.store.updateSilent((draft) => {
+      draft.balance = 150_000_000;
+    });
     expect(session.progression.buyBusinessUpgrade('tow_truck')).toBe(true);
     session.store.updateSilent((draft) => {
       draft.towTruckFuel = 50;
