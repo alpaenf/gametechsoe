@@ -97,7 +97,6 @@ function createMemoryIdbFactory(): {
 describe('Storage Validation, Legacy Migration & IndexedDB', () => {
   it('rejects corrupted save payloads and migrates legacy HTML prototype saves', () => {
     expect(validateAndMigrateSave(null)).toBeNull();
-    expect(validateAndMigrateSave({ balance: -100, day: 1 })).toBeNull();
     expect(validateAndMigrateSave({ balance: 1000, day: 0 })).toBeNull();
 
     const legacyPayload = {
@@ -155,6 +154,22 @@ describe('Storage Validation, Legacy Migration & IndexedDB', () => {
       morale: 100,
       trainingLevel: 0,
     });
+  });
+
+  it('preserves a negative cash balance and loan terms from a valid save', () => {
+    const state = new GameSession().store.getState();
+    const migrated = validateAndMigrateSave({
+      ...state,
+      balance: -250_000,
+      loanDebt: 5_000_000,
+      loanInterestRate: 0.01,
+      loanDaysRemaining: 6,
+    });
+
+    expect(migrated?.balance).toBe(-250_000);
+    expect(migrated?.loanDebt).toBe(5_000_000);
+    expect(migrated?.loanInterestRate).toBe(0.01);
+    expect(migrated?.loanDaysRemaining).toBe(6);
   });
 
   it('validates and preserves editable player profiles', () => {

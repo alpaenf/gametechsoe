@@ -29,8 +29,8 @@ export class TopHud {
   private phoneOpen = false;
   private collapsed = false;
   private lastTimeSnap: DayTimeSnapshot = {
-    hour: 8,
-    formattedTime: '08:00',
+    hour: 7,
+    formattedTime: '07:00',
     phase: 'Pagi',
     isNight: false,
   };
@@ -179,7 +179,7 @@ export class TopHud {
 
   refresh(): void {
     const state = this.session.store.getState();
-    const balEl = this.el.querySelector('#hud-balance');
+    const balEl = this.el.querySelector<HTMLElement>('#hud-balance');
     const repEl = this.el.querySelector('#hud-rep');
     const sndEl = this.el.querySelector('#hud-sound-btn');
     const profileBtn = this.el.querySelector<HTMLButtonElement>('#hud-profile-btn');
@@ -195,7 +195,11 @@ export class TopHud {
         state.playerProfile.character,
       );
     }
-    if (balEl) balEl.textContent = formatIDR(state.balance);
+    if (balEl) {
+      balEl.textContent = formatIDR(state.balance);
+      balEl.classList.toggle('is-debt', state.balance < 0);
+      balEl.title = state.balance < 0 ? 'Saldo minus · utang operasional' : 'Saldo kas';
+    }
     if (repEl) {
       repEl.innerHTML = `${renderIcon('star', 13)}<span>Reputasi · ${state.reputation.toFixed(1)}</span>`;
     }

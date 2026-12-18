@@ -1,5 +1,6 @@
 import type { GameSession } from '@/core/GameSession';
 import type { TransactionType } from '@/core/Types';
+import { BANK_LOAN_PRODUCTS } from '@/economy/EconomyService';
 import { formatIDR } from '@/utils/format';
 
 export function renderFinanceView(
@@ -48,7 +49,7 @@ export function renderFinanceView(
         <div class="kpi-row">
           <div class="kpi-tile">
             <div class="kpi-label">Saldo Saat Ini</div>
-            <div class="kpi-val text-high">${formatIDR(state.balance)}</div>
+            <div class="kpi-val ${state.balance < 0 ? 'text-low' : 'text-high'}">${formatIDR(state.balance)}</div>
           </div>
           <div class="kpi-tile">
             <div class="kpi-label">Total Pemasukan</div>
@@ -86,13 +87,36 @@ export function renderFinanceView(
             <strong>${latestPayrollDay === null ? 'Belum ada' : `Hari ${latestPayrollDay}`}</strong>
           </div>
           <div class="ledger-item">
-            <span>Pinjaman Modal Darurat (${state.difficulty === 'hard' ? 'Bunga 5%/hari' : 'Tanpa Bunga'})</span>
+            <span>Saldo pinjaman Bank Sentral</span>
             <strong class="${state.loanDebt > 0 ? 'text-low' : 'text-high'}">${formatIDR(state.loanDebt)}</strong>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;padding:8px 0;">
-            <button type="button" class="btn btn-info" id="fin-loan-draw">Ambil Kredit Rp10 Jt</button>
-            ${state.loanDebt > 0 ? `<button type="button" class="btn btn-emerald" id="fin-loan-pay" ${state.balance < state.loanDebt ? 'disabled' : ''}>Lunasi Pinjaman</button>` : ''}
-          </div>
+          ${state.loanDebt > 0 ? `
+            <div class="ledger-item">
+              <span>Bunga pinjaman</span>
+              <strong>${(state.loanInterestRate * 100).toFixed(2)}%/hari · ${state.loanDaysRemaining > 0 ? `${state.loanDaysRemaining} hari menuju jatuh tempo` : 'sudah jatuh tempo'}</strong>
+            </div>
+            <div class="bank-repayment-row">
+              <label for="bank-repay-amount">Bayar sebagian</label>
+              <input id="bank-repay-amount" type="number" min="500000" step="500000" value="500000" inputmode="numeric">
+              <button type="button" class="btn btn-info" id="fin-loan-partial" ${state.balance < 500000 ? 'disabled' : ''}>Bayar</button>
+              <button type="button" class="btn btn-positive" id="fin-loan-pay" ${state.balance < state.loanDebt ? 'disabled' : ''}>Lunasi · ${formatIDR(state.loanDebt)}</button>
+            </div>
+          ` : `
+            <div class="bank-application">
+              <label for="bank-loan-amount">Nominal yang diajukan</label>
+              <input id="bank-loan-amount" type="number" min="500000" step="500000" value="10000000" inputmode="numeric">
+              <div class="bank-loan-grid">
+                ${BANK_LOAN_PRODUCTS.map((product) => `
+                  <button type="button" class="bank-loan-option" data-bank-loan="${product.id}">
+                    <strong>${product.name}</strong>
+                    <span>${(product.dailyRate * 100).toFixed(2)}% bunga/hari</span>
+                    <span>${product.termDays} hari · plafon ${formatIDR(product.maxAmount)}</span>
+                  </button>
+                `).join('')}
+              </div>
+              <p class="panel-sub">Bunga ditambahkan ke pinjaman setiap tutup hari. Setelah jatuh tempo, tarif bunga harian naik 50%. Pinjaman berikutnya tersedia setelah saldo utang lunas.</p>
+            </div>
+          `}
         </div>
 
         <div class="group-heading">
@@ -148,8 +172,18 @@ export function renderFinanceView(
     });
   });
 
-  stage.querySelector('#fin-loan-draw')?.addEventListener('click', () => {
-    if (session.economy.takeEmergencyLoan(10_000_000)) {
+  stage.querySelectorAll<HTMLButtonElement>('[data-bank-loan]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const amount = Number(stage.querySelector<HTMLInputElement>('#bank-loan-amount')?.value);
+      const productId = btn.dataset.bankLoan as 'express' | 'business' | 'expansion';
+      if (session.economy.takeBankLoan(amount, productId)) {
+        renderFinanceView(stage, session, activeFilter, onChangeFilter);
+      }
+    });
+  });
+  stage.querySelector('#fin-loan-partial')?.addEventListener('click', () => {
+    const amount = Number(stage.querySelector<HTMLInputElement>('#bank-repay-amount')?.value);
+    if (session.economy.repayLoan(amount)) {
       renderFinanceView(stage, session, activeFilter, onChangeFilter);
     }
   });

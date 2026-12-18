@@ -24,8 +24,8 @@ describe('Driving Physics & Day-Night Cycle', () => {
     expect(cycle.getSnapshot().phase).toBe('Pagi');
     expect(cycle.getSnapshot().isNight).toBe(false);
 
-    // Advance ~140 seconds -> night time (~19:54)
-    const nightSnap = cycle.step(140, scene, sun, hemi, [bulbMat], headlight);
+    // The seven-minute workday ends before the accelerated evening reaches night.
+    const nightSnap = cycle.step(490, scene, sun, hemi, [bulbMat], headlight);
     expect(nightSnap.isNight).toBe(true);
     expect(nightSnap.phase).toBe('Malam');
     expect(bulbMat.emissiveIntensity).toBeGreaterThan(1.0);
@@ -34,6 +34,22 @@ describe('Driving Physics & Day-Night Cycle', () => {
     cycle.resetMorning();
     expect(cycle.getSnapshot().phase).toBe('Pagi');
     expect(cycle.getSnapshot().isNight).toBe(false);
+  });
+
+  it('keeps business hours open for seven minutes and closes the full day after ten', () => {
+    const cycle = new DayNightCycle();
+    const scene = new THREE.Scene();
+    const sun = new THREE.DirectionalLight(0xffffff, 1);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 1);
+    let endedDays = 0;
+    cycle.resetMorning(7);
+    cycle.setOnDayEnd(() => endedDays++);
+
+    const step = (seconds: number) => cycle.step(seconds, scene, sun, hemi, []);
+    expect(step(7 * 60).formattedTime).toBe('18:00');
+    expect(endedDays).toBe(0);
+    expect(step(3 * 60).formattedTime).toBe('07:00');
+    expect(endedDays).toBe(1);
   });
 
   it('drives owned vehicles with engine condition scaling, steering, collisions, and clean exit', () => {

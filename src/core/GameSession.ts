@@ -165,18 +165,12 @@ export class GameSession {
   } {
     this.staff.processWorkDay();
 
-    // Deduct daily showroom/workshop rent & Hard mode unpaid loan interest cleanly
     const curState = this.store.getState();
     const dailyRent = this.getDailyOperatingRent();
     if (dailyRent > 0) {
       this.economy.spend(dailyRent, `Sewa & Utilitas Harian (Lv.${curState.businessLevel})`, 'expense');
     }
-    if (curState.gameMode === 'mission' && curState.difficulty === 'hard' && curState.loanDebt > 0) {
-      const interest = Math.max(50_000, Math.round((curState.loanDebt * 0.05) / 50_000) * 50_000);
-      this.store.update((draft) => {
-        draft.loanDebt += interest;
-      }, 'economy:loan_interest');
-    }
+    this.economy.accrueLoanInterest();
 
     const prevState = this.store.getState();
     const prevStat = prevState.dailyStats.find((d) => d.day === prevState.day) ?? {

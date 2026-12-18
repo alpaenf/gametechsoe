@@ -9,7 +9,7 @@ export interface StaffProfile {
   name: string;
   role: string;
   unlockLevel: BusinessLevelId;
-  hireCost: number;
+
   dailyWage: number;
   desc: string;
 }
@@ -20,7 +20,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Mekanik Senior (Mas Eko)',
     role: 'Mekanik Bengkel',
     unlockLevel: 1,
-    hireCost: 22_000_000,
     dailyWage: 250_000,
     desc: 'Diskon jasa reparasi awal 12%; morale, pengalaman, dan pelatihan memengaruhi hasil.'
   },
@@ -29,7 +28,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Sales Showroom (Mbak Tari)',
     role: 'Sales Eksekutif',
     unlockLevel: 1,
-    hireCost: 24_000_000,
     dailyWage: 270_000,
     desc: 'Bonus awal: peluang tawaran 15% dan plafon harga 5%; efektivitas mengikuti morale dan pelatihan.'
   },
@@ -38,7 +36,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Detailer Kendaraan',
     role: 'Perawatan & Detailing',
     unlockLevel: 1,
-    hireCost: 15_000_000,
     dailyWage: 130_000,
     desc: 'Diskon jasa cuci dan detailing awal 18%; morale, pengalaman, dan pelatihan memengaruhi hasil.'
   },
@@ -47,7 +44,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Akuntan Operasional',
     role: 'Keuangan',
     unlockLevel: 2,
-    hireCost: 28_000_000,
     dailyWage: 220_000,
     desc: 'Diskon payroll awal 8%; morale, pengalaman, dan pelatihan memengaruhi penghematan.'
   },
@@ -56,7 +52,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Manajer Stok',
     role: 'Persediaan Sparepart',
     unlockLevel: 2,
-    hireCost: 20_000_000,
     dailyWage: 160_000,
     desc: 'Diskon sparepart awal 8%, termasuk pembelian darurat; efektivitas mengikuti morale dan pelatihan.'
   },
@@ -65,7 +60,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Pengemudi Showroom',
     role: 'Pengantaran Kendaraan',
     unlockLevel: 2,
-    hireCost: 26_000_000,
     dailyWage: 180_000,
     desc: 'Layanan pengantaran menambah peluang tawaran awal 4%; efektivitas mengikuti morale dan pelatihan.'
   },
@@ -74,7 +68,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Fotografer Kendaraan',
     role: 'Konten Showroom',
     unlockLevel: 2,
-    hireCost: 18_000_000,
     dailyWage: 140_000,
     desc: 'Foto kendaraan menaikkan plafon harga pembeli awal 3%; efektivitas mengikuti morale dan pelatihan.'
   },
@@ -83,7 +76,6 @@ export const STAFF_ROLES: readonly StaffProfile[] = [
     name: 'Petugas Keamanan',
     role: 'Keamanan Showroom',
     unlockLevel: 3,
-    hireCost: 22_000_000,
     dailyWage: 160_000,
     desc: 'Keamanan pengunjung menaikkan plafon harga pembeli awal 2%; efektivitas mengikuti morale dan pelatihan.'
   },
@@ -186,15 +178,6 @@ export class StaffService {
     if (state.staff.includes(staffId) || (!isFree && state.businessLevel < profile.unlockLevel)) {
       return false;
     }
-    if (
-      !this.economy.spend(
-        profile.hireCost,
-        `Rekrut Karyawan: ${profile.name}`,
-        'upgrade',
-      )
-    ) {
-      return false;
-    }
 
     this.store.update((draft) => {
       draft.staff.push(staffId);
@@ -268,10 +251,9 @@ export class StaffService {
     if (activeStaff.length === 0) return { wages: 0, paid: true, staffCount: 0 };
 
     const wages = this.getDailyPayroll();
-    const paid = this.economy.spend(
+    const paid = this.economy.chargeDailyPayroll(
       wages,
       `Gaji Karyawan (${activeStaff.length} orang)`,
-      'expense',
     );
     const hasLounge = this.store.getState().upgrades.includes('team_lounge');
     const detailerTarget = paid && this.hasStaff('staff_detailer')

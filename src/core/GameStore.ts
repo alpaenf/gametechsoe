@@ -42,6 +42,8 @@ export function createBaseState(
     day: 1,
     balance: initialCash,
     loanDebt: 0,
+    loanInterestRate: 0,
+    loanDaysRemaining: 0,
     totalProfit: 0,
     totalRevenue: 0,
     totalExpenses: 0,

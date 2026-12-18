@@ -42,8 +42,8 @@ export function renderDashboardView(
         <div class="kpi-row">
           <div class="kpi-tile">
             <div class="kpi-label">Saldo Kas</div>
-            <div class="kpi-val text-high">${formatIDR(state.balance)}</div>
-            <div class="kpi-note">Hari ke-${state.day}</div>
+            <div class="kpi-val ${state.balance < 0 ? 'text-low' : 'text-high'}">${formatIDR(state.balance)}</div>
+            <div class="kpi-note">${state.balance < 0 ? 'Saldo minus · gaji dan kewajiban terutang' : `Hari ke-${state.day}`}</div>
           </div>
           <div class="kpi-tile">
             <div class="kpi-label">Total Profit Bersih</div>
@@ -179,7 +179,7 @@ export function renderDashboardView(
                 const hired = state.staff.includes(s.id);
                 const progress = session.staff.getProgress(s.id);
                 const levelLocked = !isFree && state.businessLevel < s.unlockLevel;
-                const canHire = state.balance >= s.hireCost;
+
                 const trainingCost = session.staff.getTrainingCost(s.id);
                 return `
                   <div class="upgrade-row">
@@ -188,7 +188,7 @@ export function renderDashboardView(
                       ${
                         hired
                           ? '<span class="pill-tag text-high">Aktif</span>'
-                          : `<strong class="text-mid">${formatIDR(s.hireCost)}</strong>`
+                          : `<strong class="text-mid">Gaji ${formatIDR(s.dailyWage)}/hari</strong>`
                       }
                     </div>
                     <div class="panel-sub">${s.role} · ${s.desc}</div>
@@ -200,8 +200,8 @@ export function renderDashboardView(
                             ${trainingCost === null ? 'Pelatihan Maksimal' : `Latih (${formatIDR(trainingCost)})`}
                           </button>
                         `
-                        : `<button type="button" class="btn btn-info" data-hire-staff="${s.id}" ${levelLocked || !canHire ? 'disabled' : ''}>
-                            ${levelLocked ? `Butuh Level ${s.unlockLevel}` : canHire ? `Rekrut · Gaji ${formatIDR(s.dailyWage)}/hari` : 'Saldo Tidak Cukup'}
+                        : `<button type="button" class="btn btn-info" data-hire-staff="${s.id}" ${levelLocked ? 'disabled' : ''}>
+                            ${levelLocked ? `Butuh Level ${s.unlockLevel}` : `Rekrut · Gaji ${formatIDR(s.dailyWage)}/hari`}
                           </button>`
                     }
                   </div>

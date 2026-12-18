@@ -207,6 +207,10 @@
   color: #34d399;
 }
 
+.hud-stat.money.is-debt {
+  color: #f87171;
+}
+
 .hud-stat.rep {
   color: #fbbf24;
 }
@@ -2478,4 +2482,80 @@
   .hud-brand {
     display: none;
   }
+}
+
+.bank-application,
+.bank-repayment-row {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bank-application input,
+.bank-repayment-row input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.bank-application label,
+.bank-repayment-row label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bank-loan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+}
+
+.bank-loan-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.bank-loan-option:hover {
+  border-color: var(--accent-primary);
+}
+
+.bank-loan-option:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.bank-loan-option span {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.bank-repayment-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  padding-top: 8px;
+}
+
+.bank-repayment-row label {
+  grid-column: 1 / -1;
 }

@@ -84,8 +84,8 @@ export class SmartphoneDrawer {
   private screen: PhoneScreen = 'home';
   private activeListingId: string | null = null;
   private timeSnap: DayTimeSnapshot = {
-    hour: 8,
-    formattedTime: '08:00',
+    hour: 7,
+    formattedTime: '07:00',
     phase: 'Pagi',
     isNight: false,
   };

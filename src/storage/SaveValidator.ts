@@ -121,7 +121,7 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
 
   const balance = Number(raw.balance);
   const day = Number(raw.day);
-  if (!Number.isFinite(balance) || balance < 0) return null;
+  if (!Number.isFinite(balance)) return null;
   if (!Number.isFinite(day) || day < 1) return null;
 
   const base = createBaseState();
@@ -166,7 +166,7 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
           revenue: Math.max(0, Number(d.revenue) || 0),
           expenses: Math.max(0, Number(d.expenses) || 0),
           profit: Number(d.profit) || 0,
-          balance: Math.max(0, Number(d.balance) || 0),
+          balance: Number.isFinite(Number(d.balance)) ? Number(d.balance) : 0,
         }))
     : base.dailyStats;
 
@@ -260,6 +260,14 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
     day: Math.floor(day),
     balance,
     loanDebt: Math.max(0, Number(raw.loanDebt) || 0),
+    loanInterestRate: clamp(
+      Number.isFinite(Number(raw.loanInterestRate))
+        ? Number(raw.loanInterestRate)
+        : Number(raw.loanDebt) > 0 && raw.difficulty === 'hard' ? 0.05 : 0,
+      0,
+      0.05,
+    ),
+    loanDaysRemaining: clamp(Math.floor(Number(raw.loanDaysRemaining) || 0), 0, 365),
     totalProfit: Number(raw.totalProfit) || 0,
     totalRevenue: Math.max(0, Number(raw.totalRevenue) || 0),
     totalExpenses: Math.max(0, Number(raw.totalExpenses) || 0),

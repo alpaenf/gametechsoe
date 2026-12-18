@@ -398,6 +398,15 @@ export class UIManager {
               this.smartphone.updateTime(snap);
             }
           });
+          scene.setOnDayEnd(() => {
+            if (!this.inGame) return;
+            const result = this.session.advanceDay();
+            this.renderActiveView();
+            this.session.bus.emit('toast:show', {
+              message: `Hari ${result.day} dimulai otomatis. Gaji staf dan biaya harian telah diproses.`,
+              level: 'info',
+            });
+          });
           scene.setOnFuelUpdate((vehicleId, nextFuel, isEmptyJustHit) => {
             this.session.store.updateSilent((draft) => {
               if (vehicleId === TOW_TRUCK_FUEL_ID) {
@@ -1531,6 +1540,8 @@ export class UIManager {
         this.navigate('marketplace');
       } else if (t.id === 'spbu_wash') {
         this.openSpbuModal();
+      } else if (t.id === 'bank_lobby') {
+        this.navigate('finance');
       } else if (t.id === 'home_bed') {
         this.exitDrivingCleanly();
         const res = this.session.advanceDay();

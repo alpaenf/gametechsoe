@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameSession } from '@/core/GameSession';
+import { createBaseState } from '@/core/GameStore';
 import {
   calcMarketValue,
   calcOverallCondition,
@@ -24,6 +25,36 @@ describe('Economy & Valuation Services', () => {
     expect(session.economy.earn(25_000_000, 'Penjualan Unit', 'sale')).toBe(true);
     expect(session.store.getState().balance).toBe(110_000_000);
     expect(session.store.getState().totalRevenue).toBe(25_000_000);
+  });
+
+  it('hires staff for free and charges daily payroll even when it overdraws', () => {
+    const session = new GameSession(createBaseState({ startingBalance: 100_000 }));
+
+    expect(session.staff.hireStaff('staff_mechanic')).toBe(true);
+    expect(session.store.getState().balance).toBe(100_000);
+
+    session.advanceDay();
+
+    expect(session.store.getState().balance).toBe(-150_000);
+    expect(session.store.getState().transactions.some((tx) => tx.label.includes('Gaji Karyawan'))).toBe(true);
+    expect(session.economy.spend(1, 'Pembelian setelah overdraft')).toBe(false);
+  });
+
+  it('offers bank loans with daily interest and supports repayment', () => {
+    const session = new GameSession();
+
+    expect(session.economy.takeBankLoan(10_000_000, 'express')).toBe(true);
+    expect(session.store.getState().loanDebt).toBe(10_000_000);
+    expect(session.store.getState().loanInterestRate).toBe(0.016);
+    expect(session.economy.accrueLoanInterest()).toBe(160_000);
+    expect(session.store.getState().loanDebt).toBe(10_160_000);
+
+    session.store.update((draft) => {
+      draft.loanDaysRemaining = 0;
+    }, 'test:loan_overdue');
+    expect(session.economy.accrueLoanInterest()).toBe(240_000);
+    expect(session.economy.repayLoan(5_000_000)).toBe(true);
+    expect(session.store.getState().loanDebt).toBe(5_400_000);
   });
 
   it('retains full transaction history beyond 60 records', () => {

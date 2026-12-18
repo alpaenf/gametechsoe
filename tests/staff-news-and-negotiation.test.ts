@@ -112,7 +112,7 @@ describe('Staff Recruitment, Daily News Events & Negotiation Animations', () => 
     });
   });
 
-  it('does not let unpaid staff gain experience or create a false payroll entry', () => {
+  it('charges payroll and records staff experience when cash overdrafts', () => {
     const session = new GameSession();
     expect(session.staff.hireStaff('staff_mechanic')).toBe(true);
     session.store.update((draft) => {
@@ -120,12 +120,13 @@ describe('Staff Recruitment, Daily News Events & Negotiation Animations', () => 
     }, 'test:empty-cash');
 
     const result = session.staff.processWorkDay();
-    expect(result.paid).toBe(false);
-    expect(result.wages).toBe(0);
-    expect(session.store.getState().transactions.some((tx) => tx.label.startsWith('Gaji Karyawan ('))).toBe(false);
+    expect(result.paid).toBe(true);
+    expect(result.wages).toBe(250_000);
+    expect(session.store.getState().balance).toBe(-250_000);
+    expect(session.store.getState().transactions.some((tx) => tx.label.startsWith('Gaji Karyawan ('))).toBe(true);
     expect(session.staff.getProgress('staff_mechanic')).toMatchObject({
-      experience: 0,
-      morale: 90,
+      experience: 1,
+      morale: 98,
     });
   });
 

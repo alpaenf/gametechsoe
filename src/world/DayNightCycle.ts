@@ -9,6 +9,11 @@ export interface DayTimeSnapshot {
   isNight: boolean;
 }
 
+export const BUSINESS_OPEN_HOUR = 7;
+export const BUSINESS_CLOSE_HOUR = 18;
+const BUSINESS_CYCLE_SECONDS = 7 * 60;
+const NIGHT_CYCLE_SECONDS = 3 * 60;
+
 const SKY_DAWN = new THREE.Color(0xfb923c);
 const SKY_DAY = new THREE.Color(0x38bdf8);
 const SKY_DUSK = new THREE.Color(0xc2410c);
@@ -19,18 +24,51 @@ const LIGHT_WARM = new THREE.Color(0xfdba74);
 const LIGHT_MOON = new THREE.Color(0x60a5fa);
 
 /**
- * Simulates a smooth daily lighting cycle from 07:00 morning through sunset to 22:30 night,
- * updating sky/fog colors, sun/moon direction, and nighttime street/headlight visibility.
+ * Simulates a 10-minute game day: seven minutes from 07:00 to 18:00,
+ * then three minutes overnight until the next 07:00.
  */
 export class DayNightCycle {
-  hour = 8.0;
-  private readonly hoursPerSecond = 0.085; // ~3 minutes from 07:00 to 22:30
-  private readonly maxDayHour = 22.5;
+  hour = BUSINESS_OPEN_HOUR;
   private readonly workingSky = new THREE.Color();
   private readonly workingLight = new THREE.Color();
+  private onDayEnd: (() => void) | null = null;
 
-  resetMorning(startHour = 7.5): void {
+  resetMorning(startHour = BUSINESS_OPEN_HOUR): void {
     this.hour = startHour;
+  }
+
+  setOnDayEnd(callback: () => void): void {
+    this.onDayEnd = callback;
+  }
+
+  private advanceClock(dt: number): void {
+    let remaining = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    while (remaining > 1e-7) {
+      const businessOpen =
+        this.hour >= BUSINESS_OPEN_HOUR && this.hour < BUSINESS_CLOSE_HOUR;
+      const rate = businessOpen
+        ? (BUSINESS_CLOSE_HOUR - BUSINESS_OPEN_HOUR) / BUSINESS_CYCLE_SECONDS
+        : 13 / NIGHT_CYCLE_SECONDS;
+      const boundary = businessOpen
+        ? BUSINESS_CLOSE_HOUR
+        : this.hour < BUSINESS_OPEN_HOUR
+          ? BUSINESS_OPEN_HOUR
+          : 24;
+      const secondsToBoundary = (boundary - this.hour) / rate;
+      const elapsed = Math.min(remaining, secondsToBoundary);
+
+      if (elapsed >= secondsToBoundary - 1e-9) {
+        this.hour = boundary;
+        remaining = Math.max(0, remaining - secondsToBoundary);
+        if (boundary === 24) {
+          this.hour = 0;
+          this.onDayEnd?.();
+        }
+      } else {
+        this.hour += elapsed * rate;
+        remaining = 0;
+      }
+    }
   }
 
   getSnapshot(): DayTimeSnapshot {
@@ -40,10 +78,10 @@ export class DayNightCycle {
     const mm = String(mins).padStart(2, '0');
 
     let phase: DayPhase = 'Siang';
-    if (this.hour < 11) phase = 'Pagi';
+    if (this.hour < 6.5 || this.hour >= 18.75) phase = 'Malam';
+    else if (this.hour < 11) phase = 'Pagi';
     else if (this.hour < 16.5) phase = 'Siang';
-    else if (this.hour < 18.75) phase = 'Sore';
-    else phase = 'Malam';
+    else phase = 'Sore';
 
     return {
       hour: this.hour,
@@ -61,12 +99,16 @@ export class DayNightCycle {
     nightLampMats: readonly THREE.MeshStandardMaterial[],
     headlightSpot?: THREE.SpotLight,
   ): DayTimeSnapshot {
-    if (this.hour < this.maxDayHour) {
-      this.hour = Math.min(this.maxDayHour, this.hour + dt * this.hoursPerSecond);
-    }
+    this.advanceClock(dt);
 
     const h = this.hour;
-    if (h < 9.0) {
+    if (h < 6.5) {
+      const t = h / 6.5;
+      this.workingSky.copy(SKY_NIGHT).lerp(SKY_DAWN, t);
+      this.workingLight.copy(LIGHT_MOON).lerp(LIGHT_WARM, t);
+      sunLight.intensity = 0.35 + t * 0.55;
+      hemiLight.intensity = 0.38 + t * 0.42;
+    } else if (h < 9.0) {
       const t = (h - 6.5) / 2.5;
       this.workingSky.copy(SKY_DAWN).lerp(SKY_DAY, Math.max(0, Math.min(1, t)));
       this.workingLight.copy(LIGHT_WARM).lerp(LIGHT_DAY, Math.max(0, Math.min(1, t)));
@@ -107,7 +149,11 @@ export class DayNightCycle {
     );
 
     const nightFactor =
-      h >= 18.0 ? Math.min(1, (h - 18.0) / 1.2) : h < 6.5 ? 1 : 0;
+      h >= BUSINESS_CLOSE_HOUR
+        ? Math.min(1, (h - BUSINESS_CLOSE_HOUR) / 1.2)
+        : h < 6.5
+          ? 1 - h / 6.5
+          : 0;
 
     for (const mat of nightLampMats) {
       mat.emissiveIntensity = 0.15 + nightFactor * 1.45;

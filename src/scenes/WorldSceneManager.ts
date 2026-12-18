@@ -38,6 +38,8 @@ import {
   type StaffAnimationRole,
 } from '@/world/CharacterMesh';
 import {
+  BUSINESS_CLOSE_HOUR,
+  BUSINESS_OPEN_HOUR,
   DayNightCycle,
   type DayTimeSnapshot,
 } from '@/world/DayNightCycle';
@@ -167,6 +169,7 @@ export type InteractionTarget =
         | 'build_dealer_bus'
         | 'market_booth'
         | 'spbu_wash'
+        | 'bank_lobby'
         | 'home_bed';
       label: string;
       actionText: string;
@@ -201,7 +204,13 @@ interface StaffWorkOrder {
   stageElapsed: number;
   targetX: number;
   targetZ: number;
-  statusEl: HTMLDivElement;
+  statusEl: HTMLElement;
+}
+
+interface StaffCommute {
+  destination: 'work' | 'home';
+  waypoints: { x: number; z: number }[];
+  nextWaypoint: number;
 }
 
 interface AmbientTrafficCar {
@@ -363,6 +372,8 @@ export class WorldSceneManager {
   private readonly activeStaffWork = new Map<StaffId, StaffWorkOrder>();
   private readonly staffLastPositions = new Map<StaffId, { x: number; z: number; ry: number }>();
   private readonly staffHomePositions = new Map<StaffId, WorldSpot>();
+  private readonly staffCommutes = new Map<StaffId, StaffCommute>();
+  private staffShiftOpen = false;
   private staffGreetingSeconds = 0;
   private staffGreetingSpeed = 8;
 
@@ -597,6 +608,10 @@ export class WorldSceneManager {
     this.onTimeUpdate = cb;
   }
 
+  setOnDayEnd(cb: () => void): void {
+    this.dayNight.setOnDayEnd(cb);
+  }
+
   setOnFuelUpdate(
     cb: (vehicleId: string, fuel: number, isEmptyJustHit: boolean) => void,
   ): void {
@@ -619,8 +634,19 @@ export class WorldSceneManager {
     }
   }
 
-  resetMorning(startHour = 7.5): void {
+  resetMorning(startHour = BUSINESS_OPEN_HOUR): void {
     this.dayNight.resetMorning(startHour);
+    this.staffShiftOpen = false;
+    this.staffCommutes.clear();
+    for (const [staffId, rig] of this.staffRigsById) {
+      rig.root.position.set(this.world.playerHomeSpot.x, 0, this.world.playerHomeSpot.z);
+      rig.root.visible = false;
+      this.staffLastPositions.set(staffId, {
+        x: this.world.playerHomeSpot.x,
+        z: this.world.playerHomeSpot.z,
+        ry: rig.root.rotation.y,
+      });
+    }
     this.lastTimeText = '';
   }
 
@@ -1517,10 +1543,165 @@ export class WorldSceneManager {
     }
   }
 
-  private stepStaffWork(dt: number, elapsed: number): void {
-    this.staffGreetingSeconds = Math.max(0, this.staffGreetingSeconds - dt);
+  private buildStaffShiftRoute(staffId: StaffId): { x: number; z: number }[] {
+    const home = { x: this.world.playerHomeSpot.x, z: this.world.playerHomeSpot.z };
+    const work = this.staffHomePositions.get(staffId);
+    if (!work) return [home];
+
+    const route = [home, { x: 48, z: -37.1 }, { x: 48, z: -26 }, { x: 28, z: -26 }];
+    if (staffId === 'staff_mechanic') {
+      route.push({ x: -26.5, z: -26 }, { x: -26.5, z: -2.2 }, { x: -17, z: -2.2 }, { x: -17, z: -6.2 });
+    } else if (staffId === 'staff_detailer') {
+      route.push({ x: -26.5, z: -26 }, { x: -26.5, z: -2.2 }, { x: -13.7, z: -2.2 }, { x: -13.7, z: -6.2 });
+    } else if (staffId === 'staff_accountant') {
+      route.push({ x: -26.5, z: -26 }, { x: -26.5, z: 4.2 }, { x: -4.1, z: 4.2 }, { x: -4.1, z: -6.2 });
+    } else if (staffId === 'staff_stock_manager') {
+      route.push({ x: -26.5, z: -26 }, { x: -26.5, z: 27.5 }, { x: -19.7, z: 27.5 });
+    } else if (staffId === 'staff_driver') {
+      route.push({ x: 28, z: 27.5 }, { x: 10.8, z: 27.5 });
+    } else if (staffId === 'staff_photographer') {
+      route.push({ x: 28, z: 4.2 }, { x: 20, z: 4.2 }, { x: 20, z: -0.5 }, { x: 14.8, z: -0.5 });
+    } else if (staffId === 'staff_security') {
+      route.push({ x: 28, z: 4.2 }, { x: 16.8, z: 4.2 });
+    } else {
+      route.push({ x: 28, z: 4.2 }, { x: 7.2, z: 4.2 });
+    }
+    route.push({ x: work.x, z: work.z });
+    return route;
+  }
+
+  private beginStaffShift(opening: boolean): void {
+    if (this.staffShiftOpen === opening) return;
+    this.staffShiftOpen = opening;
+
+    if (!opening) {
+      for (let index = this.staffWorkQueue.length - 1; index >= 0; index--) {
+        const job = this.staffWorkQueue[index];
+        if (!job) continue;
+        if (this.activeStaffWork.has(job.staffId)) continue;
+        this.staffWorkQueue.splice(index, 1);
+        if (job.statusEl.parentElement === this.labelsLayer) {
+          this.labelsLayer.removeChild(job.statusEl);
+        }
+      }
+    }
+
     for (const [staffId, rig] of this.staffRigsById) {
+      const route = this.buildStaffShiftRoute(staffId);
+      if (!opening) route.reverse();
+      if (opening && !rig.root.visible) {
+        rig.root.position.set(this.world.playerHomeSpot.x, 0, this.world.playerHomeSpot.z);
+      }
+      route[0] = { x: rig.root.position.x, z: rig.root.position.z };
+      rig.root.visible = true;
+      this.staffCommutes.set(staffId, {
+        destination: opening ? 'work' : 'home',
+        waypoints: route,
+        nextWaypoint: 1,
+      });
+    }
+  }
+
+  private stepStaffCommutes(dt: number, elapsed: number): void {
+    for (const [staffId, commute] of this.staffCommutes) {
       if (this.activeStaffWork.has(staffId)) continue;
+      const rig = this.staffRigsById.get(staffId);
+      if (!rig) {
+        this.staffCommutes.delete(staffId);
+        continue;
+      }
+      const waypoint = commute.waypoints[commute.nextWaypoint];
+      if (!waypoint) {
+        this.staffCommutes.delete(staffId);
+        resetCharacterPose(rig);
+        if (commute.destination === 'home') {
+          rig.root.position.set(this.world.playerHomeSpot.x, 0, this.world.playerHomeSpot.z);
+          rig.root.visible = false;
+        } else {
+          const work = this.staffHomePositions.get(staffId);
+          if (work) rig.root.position.set(work.x, 0, work.z);
+        }
+        this.staffLastPositions.set(staffId, {
+          x: rig.root.position.x,
+          z: rig.root.position.z,
+          ry: rig.root.rotation.y,
+        });
+        continue;
+      }
+
+      const dx = waypoint.x - rig.root.position.x;
+      const dz = waypoint.z - rig.root.position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance <= 0.2) {
+        rig.root.position.set(waypoint.x, 0, waypoint.z);
+        commute.nextWaypoint += 1;
+        continue;
+      }
+      const step = Math.min(distance, 2.8 * dt);
+      rig.root.position.x += (dx / distance) * step;
+      rig.root.position.z += (dz / distance) * step;
+      rig.root.rotation.y = Math.atan2(dx, dz);
+      animateCharacterWalk(rig, 0.9, elapsed);
+    }
+  }
+
+  private syncStaffInteractionTargets(): void {
+    for (const [staffId, rig] of this.staffRigsById) {
+      const targetId = `staff:${staffId}`;
+      const targetIndex = this.targets.findIndex(
+        (target) => target.kind === 'staff_npc' && target.staffId === staffId,
+      );
+      if (!rig.root.visible) {
+        if (targetIndex >= 0) this.targets.splice(targetIndex, 1);
+        continue;
+      }
+      const profile = STAFF_ROLES.find((item) => item.id === staffId);
+      const label = profile ? `${profile.name} · ${profile.role}` : staffId;
+      const target: InteractionTarget = {
+        kind: 'staff_npc',
+        id: targetId,
+        staffId,
+        label,
+        actionText: profile ? `Tanya Saran ${profile.name}` : 'Konsultasi Staf',
+        x: rig.root.position.x,
+        z: rig.root.position.z,
+        radius: 3.5,
+      };
+      if (targetIndex >= 0) this.targets[targetIndex] = target;
+      else this.targets.push(target);
+    }
+  }
+
+  private stepBusinessShutters(dt: number): void {
+    const open =
+      this.dayNight.hour >= BUSINESS_OPEN_HOUR &&
+      this.dayNight.hour < BUSINESS_CLOSE_HOUR;
+    for (const shutter of this.world.animatedShutters) {
+      const closedY = Number(shutter.userData.closedY);
+      const openY = Number(shutter.userData.openY);
+      if (!Number.isFinite(closedY) || !Number.isFinite(openY)) continue;
+      const targetY = open ? openY : closedY;
+      const distance = targetY - shutter.position.y;
+      const maxStep = dt * 1.8;
+      if (Math.abs(distance) <= maxStep) {
+        shutter.position.y = targetY;
+      } else {
+        shutter.position.y += Math.sign(distance) * maxStep;
+      }
+    }
+  }
+
+  private stepStaffWork(dt: number, elapsed: number): void {
+    const shiftOpen =
+      this.dayNight.hour >= BUSINESS_OPEN_HOUR &&
+      this.dayNight.hour < BUSINESS_CLOSE_HOUR;
+    this.beginStaffShift(shiftOpen);
+    this.staffGreetingSeconds = Math.max(0, this.staffGreetingSeconds - dt);
+    this.stepStaffCommutes(dt, elapsed);
+    this.syncStaffInteractionTargets();
+    for (const [staffId, rig] of this.staffRigsById) {
+      if (this.activeStaffWork.has(staffId) || this.staffCommutes.has(staffId) || !this.staffShiftOpen) continue;
+      if (!rig.root.visible) continue;
       if (staffId === 'staff_sales' && this.staffGreetingSeconds > 0) {
         animateCharacterStaffGreeting(rig, elapsed, this.staffGreetingSpeed);
       } else {
@@ -1529,7 +1710,7 @@ export class WorldSceneManager {
     }
 
     for (const staffId of this.staffRigsById.keys()) {
-      if (this.activeStaffWork.has(staffId)) continue;
+      if (!this.staffShiftOpen || this.activeStaffWork.has(staffId) || this.staffCommutes.has(staffId)) continue;
       const queuedIndex = this.staffWorkQueue.findIndex((job) => job.staffId === staffId);
       if (queuedIndex >= 0) {
         const [job] = this.staffWorkQueue.splice(queuedIndex, 1);
@@ -2326,8 +2507,10 @@ export class WorldSceneManager {
       if (!state.staff.includes(profile.id)) continue;
       const rig = createCharacterRig(profile.appearance);
       const saved = this.staffLastPositions.get(profile.id);
-      rig.root.position.set(saved?.x ?? profile.spot.x, 0, saved?.z ?? profile.spot.z);
+      const home = this.world.playerHomeSpot;
+      rig.root.position.set(saved?.x ?? home.x, 0, saved?.z ?? home.z);
       rig.root.rotation.y = saved?.ry ?? profile.spot.ry;
+      rig.root.visible = this.staffShiftOpen || this.staffCommutes.has(profile.id);
       this.npcsGroup.add(rig.root);
       this.staffRigsById.set(profile.id, rig);
       this.staffHomePositions.set(profile.id, profile.spot);
@@ -2336,14 +2519,24 @@ export class WorldSceneManager {
         z: rig.root.position.z,
         ry: rig.root.rotation.y,
       });
+      if (this.staffShiftOpen && !saved) {
+        rig.root.visible = true;
+        this.staffCommutes.set(profile.id, {
+          destination: 'work',
+          waypoints: this.buildStaffShiftRoute(profile.id),
+          nextWaypoint: 1,
+        });
+      }
 
       const roleCfg = STAFF_ROLES.find((r) => r.id === profile.id);
       const targetId = `staff:${profile.id}`;
       const displayName = roleCfg ? `${roleCfg.name} · ${roleCfg.role}` : profile.id;
       this.negotiableNpcsById.set(targetId, rig);
       this.npcNamesById.set(targetId, displayName);
-      pushNpcCollider(rig.root.position.x, rig.root.position.z);
-      this.targets.push({
+      if (rig.root.visible) {
+        pushNpcCollider(rig.root.position.x, rig.root.position.z);
+      }
+      if (rig.root.visible) this.targets.push({
         kind: 'staff_npc',
         id: targetId,
         staffId: profile.id,
@@ -2581,6 +2774,8 @@ export class WorldSceneManager {
         actionText = 'Buka Daftar Bursa Pasar';
       } else if (anchor.id === 'spbu_wash') {
         actionText = 'SPBU Cuci & Cek Cepat';
+      } else if (anchor.id === 'bank_lobby') {
+        actionText = 'Masuk Bank · Ajukan atau Bayar Pinjaman';
       } else if (anchor.id === 'home_bed') {
         label = 'Rumah Pemilik · Tempat Tidur';
         actionText = 'Tidur & Lanjut Hari Berikutnya';
@@ -3138,10 +3333,7 @@ export class WorldSceneManager {
       signal.amber.emissiveIntensity = active === 'amber' ? 1.2 : 0.04;
       signal.green.emissiveIntensity = active === 'green' ? 1.2 : 0.04;
     }
-    for (let i = 0; i < this.world.animatedShutters.length; i++) {
-      const openness = (Math.sin(elapsed * 0.3 + i * 2.4) + 1) * 0.5;
-      this.world.animatedShutters[i]!.position.y = 0.8 + openness * 1.45;
-    }
+
   }
 
   private updateVehicleLights(
@@ -3258,6 +3450,7 @@ export class WorldSceneManager {
       this.stepVehicleArticulation(dt);
       this.stepTrafficSignals(elapsed);
       this.stepAmbientLife(dt, elapsed);
+      this.stepBusinessShutters(dt);
       this.stepStaffWork(dt, elapsed);
       this.stepActiveTowDelivery(dt, elapsed);
 
@@ -3667,6 +3860,7 @@ export class WorldSceneManager {
     }
     this.staffWorkQueue.length = 0;
     this.activeStaffWork.clear();
+    this.staffCommutes.clear();
     document.removeEventListener('visibilitychange', this.onVisibilityBound);
     this.renderer.domElement.removeEventListener(
       'webglcontextlost',

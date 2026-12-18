@@ -66,7 +66,7 @@ describe('Architecture Gap Fixes (Save Slots, Mode Bypass, Loan/Rent & Mission C
     const balBefore = session.store.getState().balance;
     session.advanceDay();
     expect(session.store.getState().balance).toBe(balBefore - 500_000);
-    expect(session.store.getState().loanDebt).toBe(10_500_000); // +5% daily interest
+    expect(session.store.getState().loanDebt).toBe(10_160_000); // Kredit Cepat adds 1.6% per day
 
     expect(session.economy.repayLoan()).toBe(true);
     expect(session.store.getState().loanDebt).toBe(0);

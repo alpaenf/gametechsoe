@@ -253,6 +253,8 @@ export interface GameState {
   day: number;
   balance: number;
   loanDebt: number;
+  loanInterestRate: number;
+  loanDaysRemaining: number;
   totalProfit: number;
   totalRevenue: number;
   totalExpenses: number;

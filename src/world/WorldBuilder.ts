@@ -25,6 +25,7 @@ export interface WorldAnchor {
     | 'build_dealer_bus'
     | 'market_booth'
     | 'spbu_wash'
+    | 'bank_lobby'
     | 'home_bed';
   label: string;
   x: number;
@@ -358,6 +359,27 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     }
   };
 
+  const addRollUpShutter = (
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    slatCount: number,
+    openOffset: number,
+  ) => {
+    const shutter = new THREE.Group();
+    shutter.position.set(x, y, z);
+    for (let slat = 0; slat < slatCount; slat++) {
+      addBlock(shutter, width, 0.12, 0.08, utilityMat, 0, slat * 0.18, 0);
+    }
+    shutter.userData.closedY = y;
+    shutter.userData.openY = y + openOffset;
+    parent.add(shutter);
+    animatedShutters.push(shutter);
+    return shutter;
+  };
+
   const addWallSconce = (parent: THREE.Object3D, x: number, y: number, z: number, nz = 1) => {
     addBlock(parent, 0.22, 0.14, 0.16, darkTrimMat, x, y, z);
     addBlock(parent, 0.28, 0.12, 0.2, lampBulbMat, x, y - 0.1, z + nz * 0.05);
@@ -543,6 +565,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     addBlock(root, 5.4, 0.14, 0.34, coolLedMat, bx, 3.62, -6.7);
     addBlock(root, 5.0, 0.08, 1.1, sidewalkMat, bx, 0.04, -6.35);
     addBlock(root, 4.6, 0.05, 0.14, stripeMat, bx, 0.06, -6.8);
+    addRollUpShutter(root, bx, 0.12, -6.42, 4.5, 14, 3.05);
     for (let s = 0; s < 3; s++) {
       addBlock(root, 5.2, 0.22, 0.16, chromeMat, bx, 4.45 - s * 0.26, -6.82);
     }
@@ -983,6 +1006,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(showroomEmptyLotGroup, 0.42, 3.4, 0.42, whiteMat, 17.0, 1.7, -1.2);
   addBlock(showroomEmptyLotGroup, 5.2, 0.36, 1.1, darkTrimMat, 14.8, 3.48, -1.2);
   addBlock(showroomEmptyLotGroup, 4.4, 0.1, 0.4, coolLedMat, 14.8, 3.28, -1.2);
+  addRollUpShutter(showroomEmptyLotGroup, 14.8, 0.1, -1.0, 5.0, 14, 3.05);
   root.add(showroomEmptyLotGroup);
 
   // Tier 2: Fully Enclosed HD Glass Dealership Building (Zero Wall Holes + Dedicated Car Entry Gate)
@@ -1030,6 +1054,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(showroomBuiltBuildingGroup, 1.8, 0.65, 0.36, wallAccentMat, 23.5, 0.32, -1.2, true);
   addBlock(showroomBuiltBuildingGroup, 1.7, 3.3, 0.14, glassMat, 23.5, 2.25, -1.2);
   addBlock(showroomBuiltBuildingGroup, 3.9, 0.14, 0.26, coolLedMat, 20.6, 3.68, -1.1);
+  addRollUpShutter(showroomBuiltBuildingGroup, 20.6, 0.1, -0.98, 3.5, 14, 3.05);
   addBlock(showroomBuiltBuildingGroup, 3.6, 0.06, 1.2, sidewalkMat, 20.6, 0.04, -0.75);
   addBlock(showroomBuiltBuildingGroup, 3.5, 0.07, 0.14, stripeMat, 20.6, 0.06, -1.2);
   for (let s = 0; s < 3; s++) {
@@ -1093,6 +1118,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 4.4, 1.05, 0.9, stripeMat, -17.2, 0.52, 13.6, true);
   addBlock(root, 4.5, 0.1, 1.0, whiteMat, -17.2, 1.06, 13.6);
   addBlock(root, 0.65, 0.42, 0.12, coolLedMat, -17.2, 1.32, 13.6); // POS screen
+  addRollUpShutter(root, -16.5, 0.1, 14.15, 8.8, 14, 3.05);
   addBlock(root, 1.6, 1.6, 0.6, darkTrimMat, -12.8, 0.8, 14.4, true); // oil bottle display shelf
   addBlock(root, 1.4, 0.28, 0.45, redMat, -12.8, 1.25, 14.35);
   addBlock(root, 1.4, 0.28, 0.45, blueMat, -12.8, 0.78, 14.35);
@@ -1278,13 +1304,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     addBlock(root, 0.26, 0.38, 0.22, shelf % 2 === 0 ? redMat : emeraldMat, -48.45 + shelf * 0.62, 1.07, -44.24);
   }
   addBlock(root, 1.4, 0.9, 0.55, whiteMat, -43.5, 0.46, -44.6);
-  const storeShutter = new THREE.Group();
-  storeShutter.position.set(-47.6, 0.8, -43.05);
-  for (let slat = 0; slat < 8; slat++) {
-    addBlock(storeShutter, 2.56, 0.12, 0.08, utilityMat, 0, slat * 0.18, 0);
-  }
-  root.add(storeShutter);
-  animatedShutters.push(storeShutter);
+  addRollUpShutter(root, -47.6, 0.8, -43.05, 2.56, 8, 1.8);
   // Tall Roadside Price Pylon
   addBlock(root, 0.9, 5.2, 0.35, darkTrimMat, -36.5, 2.6, -34.0, true);
   addBlock(root, 0.75, 1.6, 0.38, warmWindowMat, -36.5, 4.1, -34.0);
@@ -1501,6 +1521,18 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addHighRiseTower(12.0, -71.5, 13.5, 10.5, 4, wallAccentMat, stripeMat, 1, false);
   addBlock(root, 15.0, 0.08, 7.6, concreteMat, 12.0, 0.03, -61.8);
   addBlock(root, 5.4, 0.06, 0.22, stripeMat, 12.0, 0.06, -59.5);
+  addBlock(root, 5.8, 0.14, 1.0, marbleMat, 12.0, 0.08, -65.2);
+  addBlock(root, 5.5, 0.18, 0.72, marbleMat, 12.0, 0.18, -64.65);
+  addBlock(root, 4.8, 0.18, 0.68, marbleMat, 12.0, 0.36, -64.1);
+  for (const columnX of [8.1, 15.9]) {
+    addBlock(root, 0.48, 2.9, 0.48, stripeMat, columnX, 1.45, -65.75);
+    addBlock(root, 0.78, 0.18, 0.78, goldMat, columnX, 2.98, -65.75);
+    addBlock(root, 0.78, 0.18, 0.78, goldMat, columnX, 0.12, -65.75);
+  }
+  addBlock(root, 1.0, 1.9, 0.42, darkTrimMat, 17.5, 0.95, -63.9, true);
+  addBlock(root, 0.72, 0.82, 0.08, coolLedMat, 17.5, 1.25, -63.65);
+  addBlock(root, 0.8, 0.08, 0.12, stripeMat, 17.5, 0.76, -63.64);
+  addRollUpShutter(root, 12.0, 0.08, -66.08, 2.35, 10, 2.2);
   // Cafe Taman Kota COD Bay (Park west corner x:-11.5, z:-42.5)
   addBlock(root, 8.6, 0.08, 7.2, sidewalkMat, -11.5, 0.03, -42.5);
   addBlock(root, 6.0, 0.06, 0.22, emeraldMat, -11.5, 0.06, -39.4);
@@ -1738,6 +1770,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
     { id: 'build_dealer_bus', label: 'Lahan Dealer Bus (Lv.4)', x: 36.5, z: 33.0, radius: 3.2 },
     { id: 'market_booth', label: 'Loket Bursa Pasar Mobil', x: -1.8, z: 11.8, radius: 3.2 },
     { id: 'spbu_wash', label: 'SPBU Cuci & Cek Cepat', x: -45.0, z: -38.5, radius: 4.5 },
+    { id: 'bank_lobby', label: 'Bank Sentral · Pinjaman Usaha', x: 12.0, z: -61.8, radius: 3.8 },
     { id: 'home_bed', label: 'Kasur & Rumah Pribadi', x: 46.8, z: -41.8, radius: 2.8 },
   ];
 
