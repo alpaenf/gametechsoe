@@ -1379,11 +1379,16 @@ export class UIManager {
       openJunkyardModal(t.listingId, this.session, this.sfx, this.modal, (boughtVeh) => {
         this.navigate('explore');
         if (boughtVeh) {
+          const hasDriverStaff = this.session.store
+            .getState()
+            .staff.includes('staff_driver');
           if (this.testDriveBannerEl) {
             this.testDriveBannerEl.style.display = 'block';
             this.testDriveBannerEl.style.pointerEvents = 'auto';
             this.testDriveBannerEl.style.cursor = 'pointer';
-            this.testDriveBannerEl.textContent = `Mobil Derek menarik ${boughtVeh.name} ke Bengkel · Ketuk untuk Lewati`;
+            this.testDriveBannerEl.textContent = hasDriverStaff
+              ? `Sopir Pengiriman menderek ${boughtVeh.name} ke Bengkel · Ketuk untuk Lewati`
+              : `Belum ada Staf Sopir — Kemudikan Mobil Derek ke Teras Bengkel · Ketuk Auto-Parkir`;
             this.testDriveBannerEl.onclick = () => {
               this.sfx.play('click');
               this.worldScene.skipTowAnimation();
@@ -1394,6 +1399,10 @@ export class UIManager {
             pickupSpot,
             this.session.store.getState(),
             () => {
+              if (hasDriverStaff) {
+                this.session.staff.recordWork('staff_driver');
+              }
+              this.sfx.stopEngineLoop();
               if (this.testDriveBannerEl) {
                 this.testDriveBannerEl.style.display = 'none';
                 this.testDriveBannerEl.style.pointerEvents = 'none';
@@ -1401,12 +1410,18 @@ export class UIManager {
                 this.testDriveBannerEl.onclick = null;
               }
               this.refreshControlLayers();
+              this.refreshInteractButton();
               this.session.bus.emit('toast:show', {
                 message: `${boughtVeh.name} tiba di Teras Terbuka Bengkel & masuk antrean restorasi!`,
                 level: 'success',
               });
             },
           );
+          if (!hasDriverStaff) {
+            this.sfx.startEngineLoop();
+            this.refreshControlLayers();
+            this.refreshInteractButton();
+          }
           return;
         }
         this.worldScene.teleportPlayerTo('workshop');

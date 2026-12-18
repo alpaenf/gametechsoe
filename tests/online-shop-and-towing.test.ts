@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { GameSession } from '@/core/GameSession';
 import { buildJunkyardTowRoute } from '@/scenes/WorldSceneManager';
 import { generateMarketVehicle } from '@/vehicles/VehicleFactory';
-import { buildCompactDealershipWorld } from '@/world/WorldBuilder';
+import {
+  buildCompactDealershipWorld,
+  TOW_TRUCK_HOME_SPOT,
+} from '@/world/WorldBuilder';
 
 describe('Online Car Shop, 2-Post Lifts, Terrace & Tow Truck Requirement', () => {
   it('lists showroom vehicles on Toko Online and generates walk-in online orders', () => {
@@ -119,13 +122,17 @@ describe('Online Car Shop, 2-Post Lifts, Terrace & Tow Truck Requirement', () =>
     expect(bought!.isJunkyard).toBe(true);
     expect(bought!.location).toBe('workshop');
 
-    // Verify 3D Tow Truck wheels/strobes and road route back to Teras Terbuka Bengkel
+    // Verify 3D Tow Truck parked in front of Bengkel, cab driver rig, wheels/strobes, and road route
     const world = buildCompactDealershipWorld();
+    expect(TOW_TRUCK_HOME_SPOT.z).toBe(-3.5);
+    expect(world.towTruckGroup.position.x).toBe(TOW_TRUCK_HOME_SPOT.x);
+    expect(world.towTruckGroup.position.z).toBe(TOW_TRUCK_HOME_SPOT.z);
+    expect(world.towTruckGroup.userData.cabDriverGroup).toBeDefined();
     expect(Array.isArray(world.towTruckGroup.userData.towWheels)).toBe(true);
     expect(world.towTruckGroup.userData.towWheels.length).toBe(4);
     expect(Array.isArray(world.towTruckGroup.userData.towStrobes)).toBe(true);
     const route = buildJunkyardTowRoute(world.junkyardSpots[0]);
     expect(route.length).toBeGreaterThanOrEqual(5);
-    expect(route[route.length - 1]).toEqual({ x: -11.1, z: -3.3 });
+    expect(route[route.length - 1]).toEqual({ x: -12.3, z: -3.3 });
   });
 });

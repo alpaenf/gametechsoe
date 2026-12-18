@@ -91,13 +91,19 @@ export const WORKSHOP_LIFT_SPOTS: readonly WorldSpot[] = [
 ];
 
 export const WORKSHOP_TERRACE_SPOTS: readonly WorldSpot[] = [
-  { x: -11.1, z: -3.3, ry: 0 },
-  { x: -6.9, z: -3.3, ry: 0 },
-  { x: -15.3, z: -3.3, ry: 0 },
-  { x: -2.7, z: -3.3, ry: 0 },
+  { x: -12.3, z: -3.3, ry: 0 },
+  { x: -8.7, z: -3.3, ry: 0 },
+  { x: -15.9, z: -3.3, ry: 0 },
+  { x: -5.1, z: -3.3, ry: 0 },
   { x: -19.5, z: -3.3, ry: 0 },
-  { x: 1.5, z: -3.3, ry: 0 },
+  { x: -1.5, z: -3.3, ry: 0 },
 ];
+
+export const TOW_TRUCK_HOME_SPOT: WorldSpot = {
+  x: 2.8,
+  z: -3.5,
+  ry: 0,
+};
 
 export const WORKSHOP_PARKING_SPOTS: readonly WorldSpot[] = [
   ...WORKSHOP_LIFT_SPOTS,
@@ -548,21 +554,25 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addFramedWindow(root, 2.8, 1.25, -21.72, 2.75, -12.4, true, true);
   addFramedWindow(root, 2.8, 1.25, -21.72, 2.75, -8.8, true, true);
 
-  // === ZONE 1B: TERAS DEPAN BENGKEL TERBUKA (Expanded Open-Air Terrace Queue WITHOUT Canopy) ===
-  addBlock(root, 25.4, 0.08, 7.3, concreteMat, -9.5, 0.025, -3.25);
-  addBlock(root, 25.4, 0.05, 0.16, stripeMat, -9.5, 0.055, -0.05);
-  addBlock(root, 0.16, 0.05, 7.3, stripeMat, 3.12, 0.055, -3.25);
+  // === ZONE 1B: TERAS DEPAN BENGKEL TERBUKA (Expanded Open-Air Terrace Queue + Front Tow Truck Pad WITHOUT Canopy) ===
+  addBlock(root, 26.8, 0.08, 7.3, concreteMat, -8.8, 0.025, -3.25);
+  addBlock(root, 26.8, 0.05, 0.16, stripeMat, -8.8, 0.055, -0.05);
+  addBlock(root, 0.16, 0.05, 7.3, stripeMat, 4.52, 0.055, -3.25);
   // 6 Open-Air Parking Queue Slot Markings on the expanded Workshop Terrace
   for (const spot of WORKSHOP_TERRACE_SPOTS) {
-    addBlock(root, 3.1, 0.02, 4.7, asphaltMat, spot.x, 0.045, spot.z);
-    addBlock(root, 0.08, 0.025, 4.7, whiteMat, spot.x - 1.55, 0.058, spot.z);
-    addBlock(root, 0.08, 0.025, 4.7, whiteMat, spot.x + 1.55, 0.058, spot.z);
-    addBlock(root, 2.2, 0.08, 0.18, stripeMat, spot.x, 0.075, spot.z - 2.15);
+    addBlock(root, 2.85, 0.02, 4.7, asphaltMat, spot.x, 0.045, spot.z);
+    addBlock(root, 0.08, 0.025, 4.7, whiteMat, spot.x - 1.45, 0.058, spot.z);
+    addBlock(root, 0.08, 0.025, 4.7, whiteMat, spot.x + 1.45, 0.058, spot.z);
+    addBlock(root, 2.1, 0.08, 0.18, stripeMat, spot.x, 0.075, spot.z - 2.15);
   }
+  // Dedicated Front Service Pad for Mobil Derek right in front of Bengkel (x=2.8, z=-3.5)
+  addBlock(root, 3.0, 0.022, 6.2, asphaltMat, TOW_TRUCK_HOME_SPOT.x, 0.045, TOW_TRUCK_HOME_SPOT.z);
+  addBlock(root, 0.1, 0.025, 6.2, stripeMat, TOW_TRUCK_HOME_SPOT.x - 1.5, 0.058, TOW_TRUCK_HOME_SPOT.z);
+  addBlock(root, 0.1, 0.025, 6.2, stripeMat, TOW_TRUCK_HOME_SPOT.x + 1.5, 0.058, TOW_TRUCK_HOME_SPOT.z);
   // Customer outdoor bench tucked clear of parking lanes + corner planters
   addBlock(root, 2.0, 0.44, 0.6, woodDoorMat, -19.6, 0.26, -6.15, true);
   addBlock(root, 0.55, 0.48, 0.55, canopyMat, -21.7, 0.26, -0.35, true);
-  addBlock(root, 0.55, 0.48, 0.55, canopyMat, 2.75, 0.26, -0.35, true);
+  addBlock(root, 0.55, 0.48, 0.55, canopyMat, 4.15, 0.26, -0.35, true);
 
   // Overhead bright LED shop light fixtures + front exterior sconces
   for (const lx of [-16.5, -10.5]) {
@@ -599,12 +609,19 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   addBlock(root, 3.6, 1.0, 1.0, sidewalkMat, -6.5, 0.5, -14.2, true); // workbench
   addBlock(root, 0.8, 0.45, 0.5, redMat, -5.8, 1.22, -14.2); // bench grinder
 
-  // === ZONE 1C: MOBIL DEREK (3D FLATBED TOW TRUCK ON SERVICE PAD, VISIBLE WHEN PURCHASED) ===
+  // === ZONE 1C: MOBIL DEREK (3D FLATBED TOW TRUCK STAYING IN FRONT OF BENGKEL, VISIBLE WHEN PURCHASED) ===
   const towTruckGroup = new THREE.Group();
-  towTruckGroup.position.set(1.6, 0, -12.2);
+  towTruckGroup.position.set(TOW_TRUCK_HOME_SPOT.x, 0, TOW_TRUCK_HOME_SPOT.z);
   addBlock(towTruckGroup, 2.1, 0.26, 5.4, darkTrimMat, 0, 0.55, 0); // Chassis
   addBlock(towTruckGroup, 2.12, 1.2, 1.55, stripeMat, 0, 1.25, 1.75); // Yellow-amber cab
   addBlock(towTruckGroup, 1.85, 0.58, 0.08, glassMat, 0, 1.48, 2.52); // Windshield
+  const cabDriverGroup = new THREE.Group();
+  const cabDriverSkin = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.75 });
+  addBlock(cabDriverGroup, 0.46, 0.45, 0.34, emeraldMat, 0, 1.15, 1.82); // Driver torso inside cab
+  addBlock(cabDriverGroup, 0.34, 0.34, 0.34, cabDriverSkin, 0, 1.54, 1.82); // Driver head
+  addBlock(cabDriverGroup, 0.38, 0.14, 0.38, darkTrimMat, 0, 1.72, 1.82); // Driver cap
+  cabDriverGroup.visible = false;
+  towTruckGroup.add(cabDriverGroup);
   addBlock(towTruckGroup, 1.2, 0.16, 0.24, stripeMat, 0, 1.96, 1.75); // Roof lightbar
   const strobeGeo = new THREE.BoxGeometry(0.35, 0.18, 0.26);
   const strobeL = new THREE.Mesh(strobeGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 }));
@@ -628,6 +645,7 @@ export function buildCompactDealershipWorld(): BuiltWorldHub {
   }
   towTruckGroup.userData.towWheels = towWheels;
   towTruckGroup.userData.towStrobes = [strobeL, strobeR];
+  towTruckGroup.userData.cabDriverGroup = cabDriverGroup;
   root.add(towTruckGroup);
   // Oil drums & spare tire stack
   for (let d = 0; d < 3; d++) {

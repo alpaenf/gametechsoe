@@ -49,6 +49,7 @@ import {
 import { VehicleDriveController } from '@/world/VehicleDriveController';
 import {
   buildCompactDealershipWorld,
+  TOW_TRUCK_HOME_SPOT,
   type AABB2D,
   type BuiltWorldHub,
   type WorldSpot,
@@ -256,9 +257,40 @@ export function buildJunkyardTowRoute(
     { x: -26.5, z: 27.5 },
     { x: -26.5, z: 4.2 },
     { x: -11.1, z: 4.2 },
-    { x: -11.1, z: -3.3 },
+    { x: -12.3, z: -3.3 },
   ];
 }
+
+const TOW_TRUCK_COCKPIT_OFFSET = new THREE.Vector3(0, 1.55, 1.55);
+
+const TOW_TRUCK_PSEUDO_VEHICLE: Vehicle = {
+  id: '__tow_truck_haul__',
+  type: 'pickup',
+  category: 'truck',
+  label: 'Mobil Derek',
+  brand: 'Workshop',
+  name: 'Mobil Derek',
+  year: 2024,
+  mileage: 12000,
+  baseValue: 28_000_000,
+  color: '#f59e0b',
+  finish: 'gloss',
+  cond: {
+    engine: 100,
+    tires: 100,
+    body: 100,
+    interior: 100,
+    electrical: 100,
+    paint: 100,
+    clean: 100,
+  },
+  inspectedComponents: ['engine', 'tires', 'body', 'paint', 'clean'],
+  location: 'workshop',
+  purchasePrice: 28_000_000,
+  invested: 28_000_000,
+  askingPrice: 28_000_000,
+  listed: false,
+};
 
 export class WorldSceneManager {
   private readonly container: HTMLElement;
@@ -334,6 +366,8 @@ export class WorldSceneManager {
   } | null = null;
   private activeTowDelivery: {
     vehicleId: string;
+    manualDrive: boolean;
+    hasDriverStaff: boolean;
     towedMesh: THREE.Group;
     towBarMesh: THREE.Mesh;
     waypoints: Array<{ x: number; z: number }>;
@@ -618,6 +652,8 @@ export class WorldSceneManager {
       this.exitDrivenVehicle();
     }
 
+    const hasDriverStaff = state.staff.includes('staff_driver');
+    const manualDrive = !hasDriverStaff;
     const sx = pickupSpot?.x ?? -49.5;
     const sz = pickupSpot?.z ?? 56.5;
     const truckX = sx;
@@ -641,9 +677,15 @@ export class WorldSceneManager {
     this.world.towTruckGroup.visible = true;
     this.world.towTruckGroup.position.set(truckX, 0, truckZ);
     this.world.towTruckGroup.rotation.set(0, truckYaw, 0);
+    const cabDriver = this.world.towTruckGroup.userData.cabDriverGroup as THREE.Group | undefined;
+    if (cabDriver) {
+      cabDriver.visible = true;
+    }
 
     this.activeTowDelivery = {
       vehicleId: vehicle.id,
+      manualDrive,
+      hasDriverStaff,
       towedMesh,
       towBarMesh,
       waypoints: buildJunkyardTowRoute(pickupSpot),
@@ -657,7 +699,18 @@ export class WorldSceneManager {
     };
 
     this.syncWorldState(state, 'junkyard:towing');
-    this.teleportPlayerTo('workshop');
+
+    if (manualDrive) {
+      this.interiorInspectVehicleId = null;
+      this.drivenCategory = 'truck';
+      this.drive.enterVehicle(TOW_TRUCK_PSEUDO_VEHICLE, truckX, truckZ, truckYaw);
+      this.player.setVisibleMesh(false);
+      this.clearFloatingLabels();
+      this.activeTarget = null;
+      this.onTargetChange?.(null);
+    } else {
+      this.teleportPlayerTo('workshop');
+    }
   }
 
   skipTowAnimation(): void {
@@ -671,14 +724,36 @@ export class WorldSceneManager {
     if (!tow) return;
     this.activeTowDelivery = null;
 
+    if (tow.manualDrive && this.drive.activeVehicleId === TOW_TRUCK_PSEUDO_VEHICLE.id) {
+      this.drivenCategory = null;
+      this.drive.exitVehicle();
+      resetCharacterPose(this.player.rig);
+      this.player.setVisibleMesh(
+        this.exploreMode && this.cameraRig.mode === 'third_person',
+      );
+      this.headlightSpot.intensity = 0;
+    }
+
     this.scene.remove(tow.towedMesh);
     disposeObject3D(tow.towedMesh, this.meshFactory.sharedRegistry);
     this.scene.remove(tow.towBarMesh);
     tow.towBarMesh.geometry.dispose();
     (tow.towBarMesh.material as THREE.Material).dispose();
 
-    this.world.towTruckGroup.position.set(1.6, 0, -12.2);
-    this.world.towTruckGroup.rotation.set(0, 0, 0);
+    this.world.towTruckGroup.position.set(
+      TOW_TRUCK_HOME_SPOT.x,
+      0,
+      TOW_TRUCK_HOME_SPOT.z,
+    );
+    this.world.towTruckGroup.rotation.set(0, TOW_TRUCK_HOME_SPOT.ry, 0);
+    const cabDriver = this.world.towTruckGroup.userData.cabDriverGroup as THREE.Group | undefined;
+    if (cabDriver) {
+      cabDriver.visible = false;
+    }
+    const driverRig = this.staffRigsById.get('staff_driver');
+    if (driverRig) {
+      driverRig.root.visible = true;
+    }
     const strobes = this.world.towTruckGroup.userData.towStrobes as THREE.Mesh[] | undefined;
     for (const s of strobes ?? []) {
       const m = s.material as THREE.MeshStandardMaterial;
@@ -695,9 +770,73 @@ export class WorldSceneManager {
     }
   }
 
+  private updateTowConvoyVisuals(
+    tow: NonNullable<typeof this.activeTowDelivery>,
+    wheelSpeed: number,
+    dt: number,
+    elapsed: number,
+  ): void {
+    const wheels = this.world.towTruckGroup.userData.towWheels as THREE.Mesh[] | undefined;
+    for (const w of wheels ?? []) {
+      w.rotation.x += wheelSpeed * dt * 2.2;
+    }
+    const strobes = this.world.towTruckGroup.userData.towStrobes as THREE.Mesh[] | undefined;
+    if (strobes && strobes.length >= 2) {
+      const pulse = Math.floor(elapsed * 5.5) % 2 === 0;
+      (strobes[0]!.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse ? 2.4 : 0.25;
+      (strobes[1]!.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse ? 0.25 : 2.4;
+    }
+
+    // Articulated rear-hitch kinematics so the scrap car tracks naturally behind the tow truck
+    const hitchX = tow.truckX - Math.sin(tow.truckYaw) * 3.2;
+    const hitchZ = tow.truckZ - Math.cos(tow.truckYaw) * 3.2;
+    const hdx = hitchX - tow.towedX;
+    const hdz = hitchZ - tow.towedZ;
+    tow.towedYaw = Math.atan2(hdx, hdz);
+    const spacing = 2.65;
+    tow.towedX = hitchX - Math.sin(tow.towedYaw) * spacing;
+    tow.towedZ = hitchZ - Math.cos(tow.towedYaw) * spacing;
+
+    tow.towedMesh.position.set(
+      tow.towedX,
+      0.14 + Math.sin(elapsed * 16) * (Math.abs(wheelSpeed) > 0.2 ? 0.015 : 0),
+      tow.towedZ,
+    );
+    tow.towedMesh.rotation.set(-0.045, tow.towedYaw, 0);
+    const towedRig = tow.towedMesh.userData.rig as VehiclePartsRig | undefined;
+    for (const wheel of towedRig?.wheelMeshes ?? []) {
+      wheel.rotation.x += wheelSpeed * dt * 2.1;
+    }
+
+    const midX = (hitchX + tow.towedX) / 2;
+    const midZ = (hitchZ + tow.towedZ) / 2;
+    const barLen = Math.max(0.8, Math.hypot(hitchX - tow.towedX, hitchZ - tow.towedZ) - 0.6);
+    tow.towBarMesh.position.set(midX, 0.34, midZ);
+    tow.towBarMesh.rotation.set(0, tow.towedYaw, 0);
+    tow.towBarMesh.scale.set(1, 1, barLen);
+  }
+
   private stepActiveTowDelivery(dt: number, elapsed: number): void {
     const tow = this.activeTowDelivery;
     if (!tow) return;
+
+    if (tow.manualDrive) {
+      tow.truckX = this.drive.position.x;
+      tow.truckZ = this.drive.position.z;
+      tow.truckYaw = this.drive.heading;
+      this.updateTowConvoyVisuals(tow, this.drive.speed, dt, elapsed);
+
+      // Arriving anywhere inside Teras Terbuka Bengkel docks the towed unit & parks Mobil Derek in front
+      const arrivedAtTerrace =
+        tow.truckX >= -23 &&
+        tow.truckX <= 4.6 &&
+        tow.truckZ >= -7.8 &&
+        tow.truckZ <= 1.8;
+      if (arrivedAtTerrace) {
+        this.finishTowDelivery(false);
+      }
+      return;
+    }
 
     const wp = tow.waypoints[0];
     if (!wp) {
@@ -732,45 +871,7 @@ export class WorldSceneManager {
 
       this.world.towTruckGroup.position.set(tow.truckX, 0, tow.truckZ);
       this.world.towTruckGroup.rotation.set(0, tow.truckYaw, 0);
-
-      const wheels = this.world.towTruckGroup.userData.towWheels as THREE.Mesh[] | undefined;
-      for (const w of wheels ?? []) {
-        w.rotation.x += cruiseSpeed * dt * 2.2;
-      }
-      const strobes = this.world.towTruckGroup.userData.towStrobes as THREE.Mesh[] | undefined;
-      if (strobes && strobes.length >= 2) {
-        const pulse = Math.floor(elapsed * 5.5) % 2 === 0;
-        (strobes[0]!.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse ? 2.4 : 0.25;
-        (strobes[1]!.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse ? 0.25 : 2.4;
-      }
-
-      // Articulated rear-hitch kinematics so the scrap car tracks naturally behind the tow truck
-      const hitchX = tow.truckX - Math.sin(tow.truckYaw) * 3.2;
-      const hitchZ = tow.truckZ - Math.cos(tow.truckYaw) * 3.2;
-      const hdx = hitchX - tow.towedX;
-      const hdz = hitchZ - tow.towedZ;
-      tow.towedYaw = Math.atan2(hdx, hdz);
-      const spacing = 2.65;
-      tow.towedX = hitchX - Math.sin(tow.towedYaw) * spacing;
-      tow.towedZ = hitchZ - Math.cos(tow.towedYaw) * spacing;
-
-      tow.towedMesh.position.set(
-        tow.towedX,
-        0.14 + Math.sin(elapsed * 16) * 0.015,
-        tow.towedZ,
-      );
-      tow.towedMesh.rotation.set(-0.045, tow.towedYaw, 0);
-      const towedRig = tow.towedMesh.userData.rig as VehiclePartsRig | undefined;
-      for (const wheel of towedRig?.wheelMeshes ?? []) {
-        wheel.rotation.x += cruiseSpeed * dt * 2.1;
-      }
-
-      const midX = (hitchX + tow.towedX) / 2;
-      const midZ = (hitchZ + tow.towedZ) / 2;
-      const barLen = Math.max(0.8, Math.hypot(hitchX - tow.towedX, hitchZ - tow.towedZ) - 0.6);
-      tow.towBarMesh.position.set(midX, 0.34, midZ);
-      tow.towBarMesh.rotation.set(0, tow.towedYaw, 0);
-      tow.towBarMesh.scale.set(1, 1, barLen);
+      this.updateTowConvoyVisuals(tow, cruiseSpeed, dt, elapsed);
     }
   }
 
@@ -1063,6 +1164,10 @@ export class WorldSceneManager {
   }
 
   exitDrivenVehicle(): void {
+    if (this.drive.activeVehicleId === TOW_TRUCK_PSEUDO_VEHICLE.id) {
+      this.finishTowDelivery(false);
+      return;
+    }
     if (this.isTestDrivingFlag) {
       this.stopTestDrive();
       return;
@@ -1610,6 +1715,10 @@ export class WorldSceneManager {
     }
     this.world.towTruckGroup.visible =
       Boolean(this.activeTowDelivery) || state.upgrades.includes('tow_truck');
+    const cabDriver = this.world.towTruckGroup.userData.cabDriverGroup as THREE.Group | undefined;
+    if (cabDriver) {
+      cabDriver.visible = Boolean(this.activeTowDelivery);
+    }
     this.clearGroup(this.vehiclesGroup);
     this.clearGroup(this.npcsGroup);
     this.vehicleMeshesById.clear();
@@ -2073,7 +2182,9 @@ export class WorldSceneManager {
           pantsColor: 0x1e293b, hairStyle: 'pompadour', clothing: 'jacket',
           accessory: 'keys', hatColor: null,
         },
-        spot: { x: 10.8, z: 12.6, ry: Math.PI },
+        spot: state.upgrades.includes('tow_truck')
+          ? { x: 4.15, z: -2.4, ry: Math.PI }
+          : { x: 10.8, z: 12.6, ry: Math.PI },
       },
       {
         id: 'staff_photographer',
@@ -3227,9 +3338,14 @@ export class WorldSceneManager {
             this.driveCollidersScratch,
             this.world.worldBounds,
           );
-          const mesh = this.isTestDrivingFlag
-            ? this.testDriveMesh
-            : this.vehicleMeshesById.get(drivenId);
+          const isManualTow =
+            this.activeTowDelivery?.manualDrive &&
+            drivenId === TOW_TRUCK_PSEUDO_VEHICLE.id;
+          const mesh = isManualTow
+            ? this.world.towTruckGroup
+            : this.isTestDrivingFlag
+              ? this.testDriveMesh
+              : this.vehicleMeshesById.get(drivenId);
           const rig = mesh?.userData.rig as VehiclePartsRig | undefined;
           const speedRatio = clamp(
             Math.abs(this.drive.speed) / Math.max(1, this.drive.maxSpeed),
@@ -3238,7 +3354,11 @@ export class WorldSceneManager {
           );
           if (mesh) {
             mesh.position.copy(this.drive.position);
-            mesh.position.y += Math.sin(elapsed * 18) * speedRatio * 0.018;
+            if (isManualTow) {
+              mesh.position.y = 0;
+            } else {
+              mesh.position.y += Math.sin(elapsed * 18) * speedRatio * 0.018;
+            }
             mesh.rotation.y = this.drive.heading;
             for (const wheel of rig?.wheelMeshes ?? []) {
               wheel.rotation.x += this.drive.speed * dt * 2.4;
@@ -3290,7 +3410,7 @@ export class WorldSceneManager {
             dt,
             this.drive.position,
             this.drive.heading,
-            rig?.cockpitViewOffset,
+            isManualTow ? TOW_TRUCK_COCKPIT_OFFSET : rig?.cockpitViewOffset,
           );
         } else if (this.interiorInspectVehicleId) {
           const mesh = this.vehicleMeshesById.get(this.interiorInspectVehicleId);
@@ -3317,7 +3437,7 @@ export class WorldSceneManager {
               wz + camFwdZ * 3.5,
             );
           }
-        } else if (this.activeTowDelivery) {
+        } else if (this.activeTowDelivery && !this.activeTowDelivery.manualDrive) {
           this.clearFloatingLabels();
           const tow = this.activeTowDelivery;
           const sinY = Math.sin(tow.truckYaw);
