@@ -22,6 +22,7 @@ export class VehicleDriveController {
   braking = false;
   reversing = false;
   maxSpeed = 16;
+  fuelEmpty = false;
 
   private throttleInput = 0;
   private steerInput = 0;
@@ -115,6 +116,10 @@ export class VehicleDriveController {
     if (inputs.steer !== undefined) this.steerInput = inputs.steer;
   }
 
+  setFuelEmpty(empty: boolean): void {
+    this.fuelEmpty = empty;
+  }
+
   step(
     dt: number,
     colliders: readonly AABB2D[],
@@ -154,6 +159,10 @@ export class VehicleDriveController {
     }
 
     this.speed = clamp(this.speed, -this.maxSpeed * 0.42, this.maxSpeed);
+    if (this.fuelEmpty) {
+      // Reserve limp speed (~13 km/h) so player can always limp to SPBU instead of soft-locking
+      this.speed = clamp(this.speed, -2.5, 3.6);
+    }
 
     // Steering proportional to forward/reverse speed
     if (Math.abs(this.speed) > 0.25 && Math.abs(str) > 0.05) {

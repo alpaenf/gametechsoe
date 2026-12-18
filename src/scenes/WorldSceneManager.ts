@@ -389,6 +389,13 @@ export class WorldSceneManager {
     onComplete?: () => void;
   } | null = null;
   private drivenCategory: VehicleCategory | null = null;
+  private activeDriveFuel = 100;
+  private lastTowTruckFuel = 100;
+  private fuelDrainSyncTimer = 0;
+  private emptyFuelNotified = false;
+  private nearSpbuWhileDriving = false;
+  private onFuelUpdate?: (vehicleId: string, fuel: number, isEmptyJustHit: boolean) => void;
+  private onNearSpbuDuringDrive?: (near: boolean) => void;
   private interiorInspectVehicleId: string | null = null;
 
   private testDriveMesh: THREE.Group | null = null;
@@ -591,6 +598,28 @@ export class WorldSceneManager {
     this.onTimeUpdate = cb;
   }
 
+  setOnFuelUpdate(
+    cb: (vehicleId: string, fuel: number, isEmptyJustHit: boolean) => void,
+  ): void {
+    this.onFuelUpdate = cb;
+  }
+
+  setOnNearSpbuDuringDrive(cb: (near: boolean) => void): void {
+    this.onNearSpbuDuringDrive = cb;
+  }
+
+  getActiveDriveFuel(): number {
+    return this.activeDriveFuel;
+  }
+
+  setActiveDriveFuel(nextFuel: number): void {
+    this.activeDriveFuel = clamp(nextFuel, 0, 100);
+    this.drive.setFuelEmpty(this.activeDriveFuel <= 0);
+    if (this.activeDriveFuel > 0) {
+      this.emptyFuelNotified = false;
+    }
+  }
+
   resetMorning(startHour = 7.5): void {
     this.dayNight.resetMorning(startHour);
     this.lastTimeText = '';
@@ -683,6 +712,7 @@ export class WorldSceneManager {
     const towBarMesh = new THREE.Mesh(barGeo, barMat);
     this.scene.add(towBarMesh);
 
+    this.lastTowTruckFuel = state.towTruckFuel ?? 100;
     this.world.towTruckGroup.visible = true;
     this.world.towTruckGroup.position.set(truckX, 0, truckZ);
     this.world.towTruckGroup.rotation.set(0, truckYaw, 0);
@@ -712,6 +742,11 @@ export class WorldSceneManager {
     if (manualDrive) {
       this.interiorInspectVehicleId = null;
       this.drivenCategory = 'truck';
+      const initTowFuel = state.towTruckFuel ?? 100;
+      this.activeDriveFuel = initTowFuel;
+      this.emptyFuelNotified = initTowFuel <= 0;
+      this.fuelDrainSyncTimer = 0;
+      this.drive.setFuelEmpty(initTowFuel <= 0);
       this.drive.enterVehicle(TOW_TRUCK_PSEUDO_VEHICLE, truckX, truckZ, truckYaw);
       this.player.setVisibleMesh(false);
       this.clearFloatingLabels();
@@ -917,6 +952,14 @@ export class WorldSceneManager {
     }
 
     this.drivenCategory = v.category;
+    const initFuel =
+      v.id === TOW_TRUCK_PSEUDO_VEHICLE.id
+        ? this.lastTowTruckFuel
+        : (v.fuel ?? 85);
+    this.activeDriveFuel = initFuel;
+    this.emptyFuelNotified = initFuel <= 0;
+    this.fuelDrainSyncTimer = 0;
+    this.drive.setFuelEmpty(initFuel <= 0);
     this.drive.enterVehicle(v, mesh.position.x, mesh.position.z, mesh.rotation.y);
     this.player.setVisibleMesh(
       v.category === 'moto' && this.cameraRig.mode === 'third_person',
@@ -1184,6 +1227,14 @@ export class WorldSceneManager {
     }
     const vid = this.drive.activeVehicleId;
     if (!vid) return;
+    if (!this.isTestDrivingFlag) {
+      this.onFuelUpdate?.(vid, Math.round(this.activeDriveFuel), false);
+    }
+    this.drive.setFuelEmpty(false);
+    if (this.nearSpbuWhileDriving) {
+      this.nearSpbuWhileDriving = false;
+      this.onNearSpbuDuringDrive?.(false);
+    }
     this.drivenCategory = null;
     resetCharacterPose(this.player.rig);
 
@@ -1734,6 +1785,7 @@ export class WorldSceneManager {
         waypoints: walk.waypoints.map((w) => ({ ...w })),
       });
     }
+    this.lastTowTruckFuel = state.towTruckFuel ?? 100;
     this.world.towTruckGroup.visible =
       Boolean(this.activeTowDelivery) || state.upgrades.includes('tow_truck');
     const cabDriver = this.world.towTruckGroup.userData.cabDriverGroup as THREE.Group | undefined;
@@ -3401,6 +3453,39 @@ export class WorldSceneManager {
             this.driveCollidersScratch,
             this.world.worldBounds,
           );
+          if (!this.isTestDrivingFlag) {
+            if (Math.abs(this.drive.speed) > 0.45) {
+              const throttleRatio = Math.abs(this.drive.speed) / Math.max(1, this.drive.maxSpeed);
+              this.activeDriveFuel = Math.max(
+                0,
+                this.activeDriveFuel - throttleRatio * 0.65 * dt,
+              );
+              if (this.activeDriveFuel <= 0) {
+                this.drive.setFuelEmpty(true);
+                if (!this.emptyFuelNotified) {
+                  this.emptyFuelNotified = true;
+                  this.onFuelUpdate?.(drivenId, 0, true);
+                }
+              }
+              this.fuelDrainSyncTimer += dt;
+              if (this.fuelDrainSyncTimer >= 0.45) {
+                this.fuelDrainSyncTimer = 0;
+                this.onFuelUpdate?.(drivenId, Math.round(this.activeDriveFuel), false);
+              }
+            }
+            const spbuAnchor = this.world.anchors.find((a) => a.id === 'spbu_wash');
+            const nearSpbu = Boolean(
+              spbuAnchor &&
+                Math.hypot(
+                  this.drive.position.x - spbuAnchor.x,
+                  this.drive.position.z - spbuAnchor.z,
+                ) <= 7.2,
+            );
+            if (nearSpbu !== this.nearSpbuWhileDriving) {
+              this.nearSpbuWhileDriving = nearSpbu;
+              this.onNearSpbuDuringDrive?.(nearSpbu);
+            }
+          }
           const isTowTruck = drivenId === TOW_TRUCK_PSEUDO_VEHICLE.id;
           const mesh = isTowTruck
             ? this.world.towTruckGroup

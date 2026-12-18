@@ -76,6 +76,10 @@ function normalizeVehicle(raw: unknown): Vehicle | null {
       raw.workshopZone === 'bay' || raw.workshopZone === 'terrace'
         ? raw.workshopZone
         : undefined,
+    fuel:
+      typeof raw.fuel === 'number' && Number.isFinite(raw.fuel)
+        ? clamp(raw.fuel, 0, 100)
+        : 85,
     purchasePrice: Math.max(0, Number(raw.purchasePrice) || 0),
     invested: Math.max(0, Number(raw.invested) || 0),
     askingPrice: Math.max(0, Number(raw.askingPrice) || 0),
@@ -324,6 +328,10 @@ export function validateAndMigrateSave(raw: unknown): GameState | null {
     upgrades: Array.isArray(raw.upgrades)
       ? raw.upgrades.filter((u): u is string => typeof u === 'string')
       : [],
+    towTruckFuel:
+      typeof raw.towTruckFuel === 'number' && Number.isFinite(raw.towTruckFuel)
+        ? clamp(raw.towTruckFuel, 0, 100)
+        : 100,
     staff,
     staffProgress,
     dailyEvent: isRecord(raw.dailyEvent) && typeof raw.dailyEvent.headline === 'string'

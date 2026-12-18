@@ -67,6 +67,7 @@ export function generateMarketVehicle(
     cond,
     inspectedComponents,
     location: 'market',
+    fuel: randInt(48, 92),
     purchasePrice: 0,
     invested: 0,
     askingPrice: 0,

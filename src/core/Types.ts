@@ -78,6 +78,7 @@ export interface Vehicle {
   inspectedComponents: ComponentKey[];
   location: VehicleLocation;
   workshopZone?: VehicleWorkshopZone;
+  fuel?: number;
   purchasePrice: number;
   invested: number;
   askingPrice: number;
@@ -268,6 +269,7 @@ export interface GameState {
   spareparts: Record<string, number>;
   tools: string[];
   upgrades: string[];
+  towTruckFuel?: number;
   staff: string[];
   staffProgress: Record<string, StaffProgress>;
   dailyEvent: DailyMarketEvent;

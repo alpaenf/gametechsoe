@@ -73,6 +73,7 @@ export function createBaseState(
     },
     tools: [],
     upgrades: [],
+    towTruckFuel: 100,
     staff: [],
     staffProgress: {},
     dailyEvent: {
@@ -132,5 +133,9 @@ export class GameStore {
   update(mutator: (draft: GameState) => void, reason: string): void {
     mutator(this.state);
     this.bus.emit('state:changed', { state: this.state, reason });
+  }
+
+  updateSilent(mutator: (draft: GameState) => void): void {
+    mutator(this.state);
   }
 }

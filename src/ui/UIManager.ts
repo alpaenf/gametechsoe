@@ -67,6 +67,7 @@ import {
   renderWorkshopView,
   type WorkshopViewState,
 } from '@/ui/views/WorkshopView';
+import { TOW_TRUCK_FUEL_ID } from '@/workshop/WorkshopService';
 import { formatIDR } from '@/utils/format';
 
 /**
@@ -112,6 +113,9 @@ export class UIManager {
   private carTrunkBtn: HTMLButtonElement | null = null;
   private carInteriorBtn: HTMLButtonElement | null = null;
   private driveSpeedEl: HTMLElement | null = null;
+  private driveFuelFillEl: HTMLElement | null = null;
+  private driveFuelPctEl: HTMLElement | null = null;
+  private driveSpbuBtn: HTMLButtonElement | null = null;
   private driveRecallBtn: HTMLButtonElement | null = null;
   private lastDrivenVehicleId: string | null = null;
   private activeTarget: InteractionTarget | null = null;
@@ -392,6 +396,28 @@ export class UIManager {
             if (this.inGame) {
               this.hud.updateTime(snap);
               this.smartphone.updateTime(snap);
+            }
+          });
+          scene.setOnFuelUpdate((vehicleId, nextFuel, isEmptyJustHit) => {
+            this.session.store.updateSilent((draft) => {
+              if (vehicleId === TOW_TRUCK_FUEL_ID) {
+                draft.towTruckFuel = nextFuel;
+              } else {
+                const target = draft.vehicles.find((v) => v.id === vehicleId);
+                if (target) target.fuel = nextFuel;
+              }
+            });
+            if (isEmptyJustHit) {
+              this.sfx.play('error');
+              this.session.bus.emit('toast:show', {
+                message: 'Bensin habis! Kecepatan merangkak — menuju SPBU untuk isi bensin.',
+                level: 'error',
+              });
+            }
+          });
+          scene.setOnNearSpbuDuringDrive((near) => {
+            if (this.driveSpbuBtn) {
+              this.driveSpbuBtn.style.display = near ? 'inline-flex' : 'none';
             }
           });
           this.worldSceneOrNull = scene;
@@ -730,6 +756,14 @@ export class UIManager {
         if (this.driveSpeedEl) {
           this.driveSpeedEl.textContent = `${this.worldScene.getDrivenSpeedKmh()} km/h`;
         }
+        if (this.driveFuelFillEl && this.driveFuelPctEl) {
+          const fuelPct = Math.round(this.worldScene.getActiveDriveFuel());
+          this.driveFuelFillEl.style.width = `${fuelPct}%`;
+          this.driveFuelFillEl.className = `drive-fuel-fill ${
+            fuelPct > 35 ? 'high' : fuelPct > 12 ? 'mid' : 'low'
+          }`;
+          this.driveFuelPctEl.textContent = `${fuelPct}%`;
+        }
       }
     }, 100);
 
@@ -1023,6 +1057,27 @@ export class UIManager {
     this.driveSpeedEl.className = 'drive-speed-pill';
     this.driveSpeedEl.textContent = '0 km/h';
 
+    const fuelPill = document.createElement('span');
+    fuelPill.className = 'drive-fuel-pill';
+    fuelPill.id = 'drive-fuel-pill';
+    fuelPill.innerHTML = `${renderIcon('fuel', 13)}<span class="drive-fuel-track"><span class="drive-fuel-fill high" id="drive-fuel-fill" style="width:100%"></span></span><strong id="drive-fuel-pct">100%</strong>`;
+    this.driveFuelFillEl = fuelPill.querySelector('#drive-fuel-fill');
+    this.driveFuelPctEl = fuelPill.querySelector('#drive-fuel-pct');
+
+    this.driveSpbuBtn = document.createElement('button');
+    this.driveSpbuBtn.type = 'button';
+    this.driveSpbuBtn.className = 'btn btn-primary';
+    this.driveSpbuBtn.style.display = 'none';
+    this.driveSpbuBtn.innerHTML = `${renderIcon('fuel', 15)}<span>Isi Bensin</span>`;
+    this.driveSpbuBtn.addEventListener('click', () => {
+      this.sfx.play('click');
+      this.resetAllTouchInputs();
+      this.worldScene.drive.speed = 0;
+      const drivenId = this.worldScene.getDrivenVehicleId();
+      if (drivenId) this.lastDrivenVehicleId = drivenId;
+      this.openSpbuModal();
+    });
+
     this.driveRecallBtn = document.createElement('button');
     this.driveRecallBtn.type = 'button';
     this.driveRecallBtn.className = 'btn';
@@ -1048,7 +1103,15 @@ export class UIManager {
       this.sfx.play('click');
       this.exitDrivingCleanly();
     });
-    utilRow.append(this.driveSpeedEl, hornBtn, this.driveCamBtn, this.driveRecallBtn, exitBtn);
+    utilRow.append(
+      this.driveSpeedEl,
+      fuelPill,
+      this.driveSpbuBtn,
+      hornBtn,
+      this.driveCamBtn,
+      this.driveRecallBtn,
+      exitBtn,
+    );
 
     const pedalRow = document.createElement('div');
     pedalRow.className = 'drive-pad-group';
@@ -1555,8 +1618,9 @@ export class UIManager {
   }
 
   private openSpbuModal(): void {
-    const vehicles = this.session.store.getState().vehicles;
-    if (vehicles.length === 0) {
+    const initState = this.session.store.getState();
+    const hasTow = initState.upgrades.includes('tow_truck');
+    if (initState.vehicles.length === 0 && !hasTow) {
       this.session.bus.emit('toast:show', {
         message: 'Belum ada kendaraan pribadi untuk dirawat di SPBU.',
         level: 'error',
@@ -1564,25 +1628,59 @@ export class UIManager {
       return;
     }
 
+    const activeDriven = this.worldScene.getDrivenVehicleId();
     let chosenId =
-      vehicles.find((v) => v.id === this.lastDrivenVehicleId)?.id ??
-      vehicles[0]!.id;
+      (activeDriven === TOW_TRUCK_FUEL_ID && hasTow) ||
+      initState.vehicles.some((v) => v.id === activeDriven)
+        ? (activeDriven as string)
+        : initState.vehicles.find((v) => v.id === this.lastDrivenVehicleId)?.id ??
+          initState.vehicles[0]?.id ??
+          TOW_TRUCK_FUEL_ID;
 
     const renderSpbu = () => {
       const state = this.session.store.getState();
-      const target = state.vehicles.find((v) => v.id === chosenId) ?? state.vehicles[0]!;
-      chosenId = target.id;
-      const overall = calcOverallCondition(target.cond, target.category);
-      const canWash = state.balance >= 150_000 && target.cond.clean < 100;
-      const canTune =
-        state.balance >= 350_000 &&
-        (target.cond.engine < 100 || target.cond.tires < 100);
+      const ownsTow = state.upgrades.includes('tow_truck');
+      const isTowSelected = chosenId === TOW_TRUCK_FUEL_ID && ownsTow;
+      const target = !isTowSelected
+        ? (state.vehicles.find((v) => v.id === chosenId) ?? state.vehicles[0])
+        : undefined;
+      if (!target && !ownsTow) {
+        this.modal.close();
+        return;
+      }
+      chosenId = target ? target.id : TOW_TRUCK_FUEL_ID;
+
+      const fuelQuote = this.session.workshop.getRefuelQuote(chosenId);
+      const curFuel = fuelQuote?.currentFuel ?? 100;
+      const fuelCost = fuelQuote?.cost ?? 0;
+      const canRefuel = Boolean(fuelQuote && fuelQuote.missingPct > 0 && state.balance >= fuelCost);
+      const fuelTier = curFuel > 35 ? 'high' : curFuel > 12 ? 'mid' : 'low';
+
+      const overall = target ? calcOverallCondition(target.cond, target.category) : 100;
+      const canWash = Boolean(target && state.balance >= 150_000 && target.cond.clean < 100);
+      const canTune = Boolean(
+        target &&
+          state.balance >= 350_000 &&
+          (target.cond.engine < 100 || target.cond.tires < 100),
+      );
+
+      const optionsHtml = [
+        ...state.vehicles.map(
+          (v) =>
+            `<option value="${v.id}" ${v.id === chosenId ? 'selected' : ''}>${v.name} (BBM ${Math.round(v.fuel ?? 85)}% · ${calcOverallCondition(v.cond, v.category)}%)</option>`,
+        ),
+        ...(ownsTow
+          ? [
+              `<option value="${TOW_TRUCK_FUEL_ID}" ${chosenId === TOW_TRUCK_FUEL_ID ? 'selected' : ''}>Mobil Derek Bengkel (BBM ${Math.round(state.towTruckFuel ?? 100)}%)</option>`,
+            ]
+          : []),
+      ].join('');
 
       const card = this.modal.open(`
         <div class="modal-header">
           <div>
-            <div class="modal-title">SPBU Otomotif — Layanan Cepat</div>
-            <div class="panel-sub">Cuci steam &amp; isi nitrogen cepat di jalan tanpa pulang ke Bengkel.</div>
+            <div class="modal-title">SPBU Otomotif — Pom Bensin &amp; Servis</div>
+            <div class="panel-sub">Isi bensin murah, cuci steam &amp; isi nitrogen di jalan.</div>
           </div>
           <button type="button" class="modal-close" id="spbu-close" aria-label="Tutup">${renderIcon('close', 16)}</button>
         </div>
@@ -1590,42 +1688,79 @@ export class UIManager {
         <div>
           <label class="panel-sub" for="spbu-veh-sel" style="display:block;margin-bottom:5px;">Pilih Unit Anda:</label>
           <select id="spbu-veh-sel" class="select-control" style="width:100%;">
-            ${state.vehicles
-              .map(
-                (v) =>
-                  `<option value="${v.id}" ${v.id === chosenId ? 'selected' : ''}>${v.name} (${calcOverallCondition(v.cond, v.category)}%)</option>`,
-              )
-              .join('')}
+            ${optionsHtml}
           </select>
         </div>
 
-        <div class="kpi-row" style="margin-bottom:0;">
-          <div class="kpi-tile">
-            <div class="kpi-label">Kondisi Saat Ini</div>
-            <div class="kpi-val">${overall}%</div>
-            <div class="kpi-note">Kebersihan ${target.cond.clean}% · Mesin ${target.cond.engine}% · Ban ${target.cond.tires}%</div>
+        <div class="kpi-tile" style="padding:9px 11px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <strong style="font-size:12px;">Indikator Bensin (BBM)</strong>
+            <strong class="text-${fuelTier}">${curFuel}%</strong>
           </div>
+          <div class="bar-track" style="height:8px;margin-bottom:7px;">
+            <div class="bar-fill ${fuelTier}" style="width:${curFuel}%"></div>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" id="spbu-refuel" ${canRefuel ? '' : 'disabled'}>
+            ${
+              curFuel >= 100
+                ? 'Tangki Bensin Sudah Penuh (100%)'
+                : state.balance < fuelCost
+                  ? `Saldo Kurang (${formatIDR(fuelCost)})`
+                  : `Isi Bensin Penuh 100% (${formatIDR(fuelCost)})`
+            }
+          </button>
+        </div>
+
+        ${
+          target
+            ? `
+          <div class="kpi-row" style="margin-bottom:0;">
+            <div class="kpi-tile">
+              <div class="kpi-label">Kondisi Saat Ini</div>
+              <div class="kpi-val">${overall}%</div>
+              <div class="kpi-note">Kebersihan ${target.cond.clean}% · Mesin ${target.cond.engine}% · Ban ${target.cond.tires}%</div>
+            </div>
+            <div class="kpi-tile">
+              <div class="kpi-label">Saldo Kas</div>
+              <div class="kpi-val text-high">${formatIDR(state.balance)}</div>
+              <div class="kpi-note">${target.location === 'showroom' ? 'Di Showroom' : 'Di Bengkel'}</div>
+            </div>
+          </div>
+
+          <div class="menu-row-2">
+            <button type="button" class="btn btn-info" id="spbu-wash" ${canWash ? '' : 'disabled'}>
+              ${target.cond.clean >= 100 ? 'Sudah Bersih (100%)' : 'Cuci Steam (Rp 150.000)'}
+            </button>
+            <button type="button" class="btn btn-positive" id="spbu-tune" ${canTune ? '' : 'disabled'}>
+              ${target.cond.engine >= 100 && target.cond.tires >= 100 ? 'Mesin & Ban Prima' : 'Nitrogen & Cek (Rp 350.000)'}
+            </button>
+          </div>
+        `
+            : `
           <div class="kpi-tile">
             <div class="kpi-label">Saldo Kas</div>
             <div class="kpi-val text-high">${formatIDR(state.balance)}</div>
-            <div class="kpi-note">${target.location === 'showroom' ? 'Di Showroom' : 'Di Bengkel'}</div>
+            <div class="kpi-note">Mobil Derek Bengkel siap beroperasi</div>
           </div>
-        </div>
-
-        <div class="menu-row-2">
-          <button type="button" class="btn btn-info" id="spbu-wash" ${canWash ? '' : 'disabled'}>
-            ${target.cond.clean >= 100 ? 'Sudah Bersih (100%)' : 'Cuci Steam (Rp 150.000)'}
-          </button>
-          <button type="button" class="btn btn-primary" id="spbu-tune" ${canTune ? '' : 'disabled'}>
-            ${target.cond.engine >= 100 && target.cond.tires >= 100 ? 'Mesin & Ban Prima' : 'Nitrogen & Cek (Rp 350.000)'}
-          </button>
-        </div>
+        `
+        }
       `);
 
       card.querySelector('#spbu-close')?.addEventListener('click', () => this.modal.close());
       card.querySelector<HTMLSelectElement>('#spbu-veh-sel')?.addEventListener('change', (e) => {
         chosenId = (e.target as HTMLSelectElement).value;
         renderSpbu();
+      });
+      card.querySelector('#spbu-refuel')?.addEventListener('click', () => {
+        if (this.session.workshop.refuelVehicle(chosenId)) {
+          this.sfx.play('cash');
+          if (this.worldScene.getDrivenVehicleId() === chosenId) {
+            this.worldScene.setActiveDriveFuel(100);
+          }
+          renderSpbu();
+        } else {
+          this.sfx.play('error');
+        }
       });
       card.querySelector('#spbu-wash')?.addEventListener('click', () => {
         if (this.session.workshop.quickSpbuService(chosenId, 'wash')) {

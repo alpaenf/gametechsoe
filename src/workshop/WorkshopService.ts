@@ -1,6 +1,11 @@
 import type { EventBus } from '@/core/EventBus';
 import type { GameStore } from '@/core/GameStore';
-import type { ComponentKey, PaintFinish, Vehicle } from '@/core/Types';
+import type {
+  ComponentKey,
+  PaintFinish,
+  Vehicle,
+  VehicleCategory,
+} from '@/core/Types';
 import {
   CATEGORY_COST_MULTIPLIER,
   REPAIR_SPECS,
@@ -35,6 +40,24 @@ export interface RepairOptions {
 
 /** Maximum vehicles that fit concurrently on the 2 indoor hydraulic service lifts. */
 export const WORKSHOP_INDOOR_LIFT_CAP = 2;
+
+export const TOW_TRUCK_FUEL_ID = '__tow_truck_haul__';
+
+/** Affordable full-tank fuel prices per category at the SPBU fuel station. */
+export const FULL_TANK_FUEL_COST: Record<VehicleCategory, number> = {
+  moto: 25_000,
+  car: 60_000,
+  truck: 110_000,
+  bus: 130_000,
+};
+
+export interface RefuelQuote {
+  targetName: string;
+  currentFuel: number;
+  missingPct: number;
+  cost: number;
+  isTowTruck: boolean;
+}
 
 /**
  * Handles component repairs, repainting, detailing, battery boosts, and
@@ -280,13 +303,93 @@ export class WorkshopService {
   }
 
   /**
+   * Calculates an affordable proportional fuel cost for filling any vehicle or Mobil Derek to 100%.
+   */
+  getRefuelQuote(vehicleOrTowId: string): RefuelQuote | null {
+    const state = this.store.getState();
+    if (vehicleOrTowId === TOW_TRUCK_FUEL_ID) {
+      if (!state.upgrades.includes('tow_truck')) return null;
+      const cur = clamp(Math.round(state.towTruckFuel ?? 100), 0, 100);
+      const missing = Math.max(0, 100 - cur);
+      const cost =
+        missing <= 0
+          ? 0
+          : Math.max(5_000, Math.round(((missing / 100) * FULL_TANK_FUEL_COST.truck) / 5_000) * 5_000);
+      return {
+        targetName: 'Mobil Derek Bengkel',
+        currentFuel: cur,
+        missingPct: missing,
+        cost,
+        isTowTruck: true,
+      };
+    }
+
+    const v = state.vehicles.find((item) => item.id === vehicleOrTowId);
+    if (!v) return null;
+    const cur = clamp(Math.round(v.fuel ?? 85), 0, 100);
+    const missing = Math.max(0, 100 - cur);
+    const fullCost = FULL_TANK_FUEL_COST[v.category] ?? 60_000;
+    const cost =
+      missing <= 0
+        ? 0
+        : Math.max(5_000, Math.round(((missing / 100) * fullCost) / 5_000) * 5_000);
+    return {
+      targetName: v.name,
+      currentFuel: cur,
+      missingPct: missing,
+      cost,
+      isTowTruck: false,
+    };
+  }
+
+  /**
+   * Refuels an owned vehicle or Mobil Derek to 100% at the SPBU station for a cheap fee.
+   */
+  refuelVehicle(vehicleOrTowId: string): boolean {
+    const quote = this.getRefuelQuote(vehicleOrTowId);
+    if (!quote) return false;
+    if (quote.missingPct <= 0) {
+      this.bus.emit('toast:show', {
+        message: `Tangki bensin ${quote.targetName} sudah penuh (100%)!`,
+        level: 'info',
+      });
+      return false;
+    }
+
+    if (
+      !this.economy.spend(
+        quote.cost,
+        `SPBU Isi Bensin: ${quote.targetName}`,
+        'expense',
+        vehicleOrTowId,
+      )
+    ) {
+      return false;
+    }
+
+    this.store.update((draft) => {
+      if (quote.isTowTruck) {
+        draft.towTruckFuel = 100;
+      } else {
+        const v = draft.vehicles.find((x) => x.id === vehicleOrTowId);
+        if (v) v.fuel = 100;
+      }
+    }, 'spbu:refuel');
+
+    this.bus.emit('toast:show', {
+      message: `Bensin ${quote.targetName} terisi penuh 100% (${quote.cost.toLocaleString('id-ID')})!`,
+      level: 'success',
+    });
+    return true;
+  }
+
+  /**
    * Quick roadside SPBU wash or light nitrogen & engine check for any owned vehicle.
    */
   quickSpbuService(vehicleId: string, kind: 'wash' | 'tuneup'): boolean {
     const state = this.store.getState();
     const target = state.vehicles.find((v) => v.id === vehicleId);
     if (!target) return false;
-    if (!this.ensureVehicleInIndoorBay(target)) return false;
 
     const fee = kind === 'wash' ? 150_000 : 350_000;
     const desc =
