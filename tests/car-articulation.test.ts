@@ -45,8 +45,16 @@ describe('Detailed Car Windows, Doors, Engine Bay, Speedometer & Moto Mount', ()
 
     expect(busRig.speedNeedlePivot).not.toBeNull();
     expect(busRig.steerWheelPivot).not.toBeNull();
+    expect(busRig.leftDoorPivot).not.toBeNull();
+    expect(busRig.rearLeftDoorPivot).not.toBeNull();
+    expect(busRig.rightDoorPivot).not.toBeNull();
+    expect(busRig.trunkPivot).not.toBeNull();
+    expect(busRig.hasRearDoors).toBe(true);
+    expect(busRig.hasTrunk).toBe(true);
     expect(truckRig.speedNeedlePivot).not.toBeNull();
     expect(truckRig.steerWheelPivot).not.toBeNull();
+    expect(truckRig.leftDoorPivot).not.toBeNull();
+    expect(truckRig.rightDoorPivot).not.toBeNull();
     expect(motoRig.speedNeedlePivot).not.toBeNull();
     expect(motoRig.motoHandlePivot).not.toBeNull();
 
