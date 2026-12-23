@@ -93,6 +93,7 @@ export class UIManager {
 
   private inGame = false;
   private enteringGame = false;
+  private landingPreviewCleanup: (() => void) | null = null;
   private currentView: AppView = 'explore';
   private marketFilter: MarketFilter = 'all';
   private marketSort: MarketSort = 'price_asc';
@@ -497,7 +498,14 @@ export class UIManager {
     await this.showMainMenu();
   }
 
+  private disposeLandingPreview(): void {
+    const cleanup = this.landingPreviewCleanup;
+    this.landingPreviewCleanup = null;
+    cleanup?.();
+  }
+
   private async showMainMenu(): Promise<void> {
+    this.disposeLandingPreview();
     this.inGame = false;
     document.body.classList.remove('in-game-mode');
     this.smartphone.close();
@@ -516,7 +524,8 @@ export class UIManager {
     autoSaves.sort((a, b) => b.updatedAt - a.updatedAt);
     const autoMeta = autoSaves[0] ?? null;
 
-    renderMainMenu(this.uiRoot, this.sfx, {
+    this.disposeLandingPreview();
+    this.landingPreviewCleanup = renderMainMenu(this.uiRoot, this.sfx, {
       savedMeta: autoMeta,
       onContinue: async () => {
         try {
@@ -702,6 +711,7 @@ export class UIManager {
     if (this.enteringGame) return;
     this.enteringGame = true;
     try {
+      this.disposeLandingPreview();
       document.body.classList.add('in-game-mode');
       const scene = await this.ensureWorldScene();
       scene.resume();

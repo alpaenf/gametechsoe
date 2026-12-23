@@ -3,10 +3,18 @@ import type { SoundEngine } from '@/audio/SoundEngine';
 import { STARTING_CAPITAL_IDR } from '@/core/GameStore';
 import type { VehicleCategory } from '@/core/Types';
 import {
+  LANDING_PREVIEW_MODELS,
+  PREVIEW_PAINTS,
+} from '@/data/previewVehicles';
+import {
   enterBrowserFullscreen,
   isStandaloneInstalled,
 } from '@/mobile/DisplayAndInstallService';
 import type { SaveSlotMetadata } from '@/storage/StoragePort';
+import type {
+  LandingVehiclePreviewController,
+  VehiclePreviewState,
+} from '@/ui/components/LandingVehiclePreview';
 import { renderIcon } from '@/ui/icons';
 import { formatIDR } from '@/utils/format';
 
@@ -65,17 +73,22 @@ const BRANCH_SPECS: readonly BranchPreviewSpec[] = [
 
 /**
  * Renders the web Landing Page as the entry point before entering the 3D simulator.
- * Zero 3D WebGL work runs until the player starts or continues a business session.
+ * A lightweight lazy-loaded turntable previews the game's actual 3D vehicle models
+ * and is fully disposed before the main 3D world boots.
  */
 export function renderMainMenu(
   root: HTMLElement,
   sfx: SoundEngine,
   callbacks: MainMenuCallbacks,
-): void {
+): () => void {
   const meta = callbacks.savedMeta;
   const isNativeAndroid = Capacitor.isNativePlatform();
   const isInstalledApp = isStandaloneInstalled();
   let activeCategory: VehicleCategory = 'car';
+  let activeModelIndex = 0;
+  let activeColorHex = LANDING_PREVIEW_MODELS.car[0]!.defaultColor;
+  let previewDisposed = false;
+  let previewCtrl: LandingVehiclePreviewController | null = null;
 
   root.className = 'landing-root';
   root.innerHTML = `
@@ -153,11 +166,11 @@ export function renderMainMenu(
               </p>
             </div>
 
-            <aside class="lp-spec-card" aria-label="Pratinjau Kategori Kendaraan">
+            <aside class="lp-spec-card" aria-label="Pratinjau Model Kendaraan 3D">
               <div class="lp-spec-head">
                 <div>
-                  <div class="lp-spec-title">Armada &amp; Dealer Cabang</div>
-                  <div class="lp-spec-sub">Pilih kategori untuk melihat penempatan pameran</div>
+                  <div class="lp-spec-title">Pratinjau Model 3D</div>
+                  <div class="lp-spec-sub">Geser untuk memutar · pilih kategori, unit, &amp; warna cat</div>
                 </div>
               </div>
               <div class="lp-tab-row" role="tablist" aria-label="Kategori Kendaraan">
@@ -173,6 +186,65 @@ export function renderMainMenu(
                 `,
                 ).join('')}
               </div>
+
+              <div class="lp-preview-stage">
+                <div class="lp-preview-viewport-wrap">
+                  <div
+                    class="lp-preview-viewport"
+                    id="lp-preview-viewport"
+                    role="img"
+                    aria-label="Preview 3D interaktif kendaraan Automotive Empire"
+                  >
+                    <div class="lp-preview-fallback">Memuat model 3D...</div>
+                  </div>
+                  <button
+                    type="button"
+                    class="lp-preview-arrow lp-preview-prev"
+                    id="lp-preview-prev"
+                    aria-label="Model sebelumnya"
+                  >${renderIcon('left', 16)}</button>
+                  <button
+                    type="button"
+                    class="lp-preview-arrow lp-preview-next"
+                    id="lp-preview-next"
+                    aria-label="Model berikutnya"
+                  >${renderIcon('right', 16)}</button>
+                  <div class="lp-preview-count" id="lp-preview-count">1 / 5</div>
+                </div>
+
+                <div class="lp-preview-info">
+                  <div class="lp-preview-model-name" id="lp-preview-name">Veloce GT-R8</div>
+                  <div class="lp-preview-tagline" id="lp-preview-tagline">Showroom VIP · 2 Pintu &amp; Kap Mesin</div>
+                </div>
+
+                <div class="lp-preview-controls">
+                  <div class="lp-swatch-row" role="group" aria-label="Pilih warna cat">
+                    ${PREVIEW_PAINTS.map(
+                      (paint) => `
+                      <button
+                        type="button"
+                        class="lp-swatch"
+                        data-color="${paint.hex}"
+                        title="${paint.label}"
+                        aria-label="Warna ${paint.label}"
+                        aria-pressed="${paint.hex === activeColorHex ? 'true' : 'false'}"
+                        style="--swatch-color: ${paint.hex};"
+                      ></button>
+                    `,
+                    ).join('')}
+                  </div>
+                  <div class="lp-preview-toggles">
+                    <button type="button" class="lp-mini-btn" id="lp-preview-doors" aria-pressed="false">
+                      <span>Buka Pintu</span>
+                    </button>
+                    <button type="button" class="lp-mini-btn is-active" id="lp-preview-lights" aria-pressed="true">
+                      ${renderIcon('sun', 14)}
+                      <span>Lampu</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div class="lp-spec-body" id="lp-spec-panel"></div>
               <div class="lp-spec-stats">
                 <div>
@@ -290,12 +362,81 @@ export function renderMainMenu(
   `;
 
   const specPanel = root.querySelector<HTMLElement>('#lp-spec-panel');
+  const previewViewport = root.querySelector<HTMLElement>('#lp-preview-viewport');
+  const previewNameEl = root.querySelector<HTMLElement>('#lp-preview-name');
+  const previewTaglineEl = root.querySelector<HTMLElement>('#lp-preview-tagline');
+  const previewCountEl = root.querySelector<HTMLElement>('#lp-preview-count');
+  const doorsBtn = root.querySelector<HTMLButtonElement>('#lp-preview-doors');
+  const lightsBtn = root.querySelector<HTMLButtonElement>('#lp-preview-lights');
+  const swatchBtns = root.querySelectorAll<HTMLButtonElement>('.lp-swatch');
+
+  const getCurrentModels = () => LANDING_PREVIEW_MODELS[activeCategory];
+  const getCurrentModel = () => {
+    const list = getCurrentModels();
+    return list[activeModelIndex % list.length] ?? list[0]!;
+  };
+
+  const syncSwatches = () => {
+    swatchBtns.forEach((btn) => {
+      btn.setAttribute(
+        'aria-pressed',
+        btn.dataset.color === activeColorHex ? 'true' : 'false',
+      );
+    });
+  };
+
+  const syncPreviewToggles = (state: VehiclePreviewState) => {
+    if (doorsBtn) {
+      doorsBtn.disabled = !state.canOpenParts;
+      doorsBtn.classList.toggle('is-active', state.doorsOpen);
+      doorsBtn.setAttribute('aria-pressed', state.doorsOpen ? 'true' : 'false');
+      const span = doorsBtn.querySelector('span');
+      if (span) {
+        span.textContent = !state.canOpenParts
+          ? 'Tanpa Pintu'
+          : state.doorsOpen
+            ? 'Tutup Pintu'
+            : 'Buka Pintu';
+      }
+    }
+    if (lightsBtn) {
+      lightsBtn.classList.toggle('is-active', state.lightsOn);
+      lightsBtn.setAttribute('aria-pressed', state.lightsOn ? 'true' : 'false');
+    }
+  };
+
+  const updateModelMeta = () => {
+    const list = getCurrentModels();
+    const spec = getCurrentModel();
+    if (previewNameEl) previewNameEl.textContent = spec.modelName;
+    if (previewTaglineEl) previewTaglineEl.textContent = spec.tagline;
+    if (previewCountEl) previewCountEl.textContent = `${activeModelIndex + 1} / ${list.length}`;
+    if (previewViewport) {
+      previewViewport.setAttribute(
+        'aria-label',
+        `Preview 3D interaktif ${spec.modelName}`,
+      );
+    }
+    syncSwatches();
+  };
+
+  const applyActiveVehicle = (resetColor = true) => {
+    const spec = getCurrentModel();
+    if (resetColor) {
+      activeColorHex = spec.defaultColor;
+    }
+    updateModelMeta();
+    if (previewCtrl) {
+      const nextState = previewCtrl.setVehicle(spec, activeColorHex);
+      syncPreviewToggles(nextState);
+    }
+  };
+
   const renderSpec = (cat: VehicleCategory) => {
     const spec = BRANCH_SPECS.find((s) => s.id === cat) ?? BRANCH_SPECS[0]!;
     if (!specPanel) return;
     specPanel.innerHTML = `
       <div class="lp-spec-cat-title">${spec.heading}</div>
-      <p class="lp-spec-cat-desc">${spec.desc}</p>
       <div class="lp-spec-kv">
         <div><span>Status:</span> ${spec.unlockNote}</div>
         <div><span>Kapasitas:</span> ${spec.displayNote}</div>
@@ -303,6 +444,32 @@ export function renderMainMenu(
     `;
   };
   renderSpec(activeCategory);
+  updateModelMeta();
+
+  if (previewViewport) {
+    void import('@/ui/components/LandingVehiclePreview')
+      .then((mod) => {
+        if (previewDisposed) return;
+        const mounted = mod.mountLandingVehiclePreview(
+          previewViewport,
+          getCurrentModel(),
+          activeColorHex,
+          syncPreviewToggles,
+        );
+        if (!mounted) {
+          previewViewport.innerHTML =
+            '<div class="lp-preview-fallback">Pratinjau 3D tidak tersedia di perangkat ini.</div>';
+          return;
+        }
+        previewCtrl = mounted;
+      })
+      .catch(() => {
+        if (!previewDisposed && previewViewport) {
+          previewViewport.innerHTML =
+            '<div class="lp-preview-fallback">Gagal memuat pratinjau model 3D.</div>';
+        }
+      });
+  }
 
   const tabBtns = root.querySelectorAll<HTMLButtonElement>('.lp-tab-btn');
   tabBtns.forEach((btn) => {
@@ -311,11 +478,50 @@ export function renderMainMenu(
       if (!cat) return;
       sfx.play('click');
       activeCategory = cat;
+      activeModelIndex = 0;
       tabBtns.forEach((other) => {
         other.setAttribute('aria-selected', other === btn ? 'true' : 'false');
       });
       renderSpec(cat);
+      applyActiveVehicle(true);
     });
+  });
+
+  root.querySelector('#lp-preview-prev')?.addEventListener('click', () => {
+    const list = getCurrentModels();
+    sfx.play('click');
+    activeModelIndex = (activeModelIndex - 1 + list.length) % list.length;
+    applyActiveVehicle(true);
+  });
+
+  root.querySelector('#lp-preview-next')?.addEventListener('click', () => {
+    const list = getCurrentModels();
+    sfx.play('click');
+    activeModelIndex = (activeModelIndex + 1) % list.length;
+    applyActiveVehicle(true);
+  });
+
+  swatchBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hex = btn.dataset.color;
+      if (!hex) return;
+      sfx.play('click');
+      activeColorHex = hex;
+      syncSwatches();
+      previewCtrl?.setColor(hex);
+    });
+  });
+
+  doorsBtn?.addEventListener('click', () => {
+    if (!previewCtrl || doorsBtn.disabled) return;
+    sfx.play('click');
+    previewCtrl.togglePartsOpen();
+  });
+
+  lightsBtn?.addEventListener('click', () => {
+    if (!previewCtrl) return;
+    sfx.play('click');
+    previewCtrl.toggleLights();
   });
 
   const setLoadingState = (
@@ -402,4 +608,10 @@ export function renderMainMenu(
   root.querySelector('#menu-footer-apk')?.addEventListener('click', handleApkClick);
   root.querySelector('#menu-home-screen')?.addEventListener('click', handleHomeScreenClick);
   root.querySelector('#menu-footer-home')?.addEventListener('click', handleHomeScreenClick);
+
+  return () => {
+    previewDisposed = true;
+    previewCtrl?.dispose();
+    previewCtrl = null;
+  };
 }
