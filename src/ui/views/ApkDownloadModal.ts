@@ -29,12 +29,12 @@ export function openApkDownloadModal(
       ready
         ? `
       <p class="panel-sub" style="line-height:1.5;">
-        Ketuk tombol di bawah untuk mengunduh installer Android (.apk). Jika diminta izin oleh Android, aktifkan instalasi dari sumber tidak dikenal pada browser Anda.
+        Unduh installer Android (.apk) untuk bermain <strong>100% offline</strong>. Jika diminta izin oleh Android, aktifkan instalasi dari sumber tidak dikenal. Jika pembaruan gagal karena konflik paket, hapus dulu versi APK sebelumnya.
       </p>
-      <button type="button" class="btn btn-positive btn-block" id="apk-direct-dl">
+      <a class="btn btn-positive btn-block" id="apk-direct-dl" href="${apk.url}" download="Automotive-Empire-v${apk.version}.apk">
         ${renderIcon('download', 16)}
         <span>Unduh Automotive-Empire-v${apk.version}.apk</span>
-      </button>
+      </a>
     `
         : `
       <p class="panel-sub" style="line-height:1.5;">
@@ -64,9 +64,7 @@ export function openApkDownloadModal(
   card.querySelector('#apk-cancel')?.addEventListener('click', () => modal.close());
 
   card.querySelector('#apk-direct-dl')?.addEventListener('click', () => {
-    if (!apk.url) return;
     sfx.play('cash');
-    triggerApkDownload(apk.url, apk.version);
     modal.close();
   });
 

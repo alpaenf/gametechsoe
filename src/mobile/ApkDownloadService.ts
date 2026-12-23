@@ -80,13 +80,14 @@ export async function resolveApkAvailability(
 }
 
 export function triggerApkDownload(url: string, version = '1.0'): void {
+  // Direct navigation avoids mobile popup blockers after async HEAD/config checks.
+  if (url.startsWith('https://')) {
+    window.location.assign(url);
+    return;
+  }
   const link = document.createElement('a');
   link.href = url;
   link.download = `Automotive-Empire-v${version}.apk`;
-  if (url.startsWith('https://')) {
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-  }
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

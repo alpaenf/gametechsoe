@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   APK_SOURCE_CONFIG_PATH,
@@ -64,5 +66,26 @@ describe('Android APK Download Resolver', () => {
     expect(missingRes.available).toBe(false);
     expect(missingRes.sourceKind).toBe('unbuilt');
     expect(missingRes.url).toBeNull();
+  });
+
+  it('bundles fonts locally and configures offline service worker caching', () => {
+    const root = process.cwd();
+    const indexHtml = readFileSync(resolve(root, 'index.html'), 'utf8');
+    expect(indexHtml).not.toContain('fonts.googleapis.com');
+    expect(indexHtml).not.toContain('fonts.gstatic.com');
+    expect(indexHtml).toContain('/fonts/plus-jakarta-sans-latin.woff2');
+
+    const fontPath = resolve(root, 'public/fonts/plus-jakarta-sans-latin.woff2');
+    expect(existsSync(fontPath)).toBe(true);
+    const fontHeader = readFileSync(fontPath).subarray(0, 4).toString('ascii');
+    expect(fontHeader).toBe('wOF2');
+
+    const sw = readFileSync(resolve(root, 'public/sw.js'), 'utf8');
+    expect(sw).toContain('caches.open');
+    expect(sw).toContain('/fonts/plus-jakarta-sans-latin.woff2');
+    expect(sw).toContain("caches\n            .match('/index.html')");
+
+    const vercel = readFileSync(resolve(root, 'vercel.json'), 'utf8');
+    expect(vercel).toContain('fonts/');
   });
 });
